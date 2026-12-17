@@ -175,7 +175,49 @@ Interactive dark-mode financial terminal workspaces organized via top navigation
 3. **Forecast Lab:** Expanding-window walk-forward validation monitor comparing all four models on identical origins, MAE/RMSE comparison bars, actual-vs-predicted overlay, step projections (`PersistenceForecaster` default with optional experimental inspection toggle), and explicit `target_date=None` labeling.
 4. **Research Centre:** Interactive browser for frozen empirical results from Phases 2G, 2I, and 2K explaining why naive Persistence remains undefeated in production.
 
-*(Dashboard screenshots are intentionally omitted in this release until genuine browser captures are added in a dedicated visual asset phase.)*
+See [Dashboard Preview](#dashboard-preview) below for captured terminal workspace screens.
+
+---
+
+## Dashboard Preview
+
+Genuine captures (`1920x1200`) of the running Streamlit dark financial terminal backed by live ECB reference rates from Frankfurter.
+
+### Overview Dashboard
+
+![Currency Intelligence Overview Dashboard](docs/screenshots/overview.png)
+
+*Terminal header (`CURRENCY INTELLIGENCE`) with ECB reference-rate scope badge, top workspace selector, quick currency presets (`EUR/USD`, `USD/INR`, `GBP/USD`), synchronized Base/Quote selectors with `Swap Pair`, lookback window controls, and four summary KPI cards showing `PersistenceForecaster` as the production model.*
+
+### Overview Analytics
+
+![Currency Intelligence Overview Analytics and Insights Panel](docs/screenshots/overview-insights.png)
+
+*Interactive Vega-Lite historical area chart with period-mean reference line (`Period Low`, `Period Average`, and `Period High` cards) paired with the `Insights & Status` panel separating `Calculated Observations` (trend, percentage change, `ddof=1` daily log-return volatility) from `Model-Generated` walk-forward metrics.*
+
+### Market Analytics
+
+![Currency Intelligence Market Analytics Workspace](docs/screenshots/market-analytics.png)
+
+*Multi-tab `Market Analytics` workspace featuring `Single-Pair Deep Dive`, `Multi-Pair Comparison (Base=100)`, and `Currency Converter & Log` views alongside 5 descriptive summary metrics and interactive historical trend visualization.*
+
+### Forecast Lab
+
+![Currency Intelligence Forecast Lab Configuration and Metrics](docs/screenshots/forecast-lab.png)
+
+*Top configuration and KPI monitor of `Forecast Lab`, showing chronological window controls, horizon slider, minimum training window input, opt-in experimental model toggle (disabled by default), `target_date=None` transparency, and `PersistenceForecaster` MAE/RMSE readouts.*
+
+### Forecast Evaluation
+
+![Currency Intelligence Forecast Evaluation Charts and Benchmark Table](docs/screenshots/forecast-lab-details.png)
+
+*Visual diagnostic suite displaying recent history vs. next-step projection, 119-fold out-of-sample `Actual vs Predicted` overlay, the horizon projection table (`Next ECB Working Day (Unknown)`), the 4-model benchmark table comparing `Persistence`, `Ridge`, `LinearRegression`, and `Mean`, and the walk-forward MAE comparison bar chart.*
+
+### Research Centre
+
+![Currency Intelligence Research Centre Empirical Benchmarks](docs/screenshots/research-centre.png)
+
+*Empirical evidence browser summarizing Phase 2G (`989` folds/pair), Phase 2I (`70/15/15` chronological split), and Phase 2K (`23` return-space and cross-pair models, `0/3` passing pairs) alongside interactive tabs over the saved `experiments/*.csv` benchmark tables.*
 
 ---
 
