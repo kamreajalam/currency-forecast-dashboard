@@ -1,8 +1,25 @@
 # Currency Intelligence Agent CLI Contract (`schema_version: "1.0"`)
 
-The headless CLI script `scripts/currency_cli.py` exposes the framework-independent backend (`src.core.intelligence`) to AI agents using pure standard-library CLI parsing (`argparse`) and strict RFC 8259 JSON output.
+The headless CLI entrypoint `scripts/currency_cli.py` exposes the framework-independent backend (`src.core.intelligence`) to AI agents using pure standard-library CLI parsing (`argparse`) and strict RFC 8259 JSON output.
 
 All commands share a deterministic response envelope separating observed central-bank reference data from model-generated forecasts and listing structural limitations.
+
+---
+
+## Execution Modes
+
+`scripts/cli_common.py` automatically detects whether the CLI is running inside a repository checkout or from an extracted standalone release bundle (`scripts/_backend/`):
+
+- **Repository-integrated mode (from repository root):**
+  ```bash
+  python agent-skill/currency-intelligence-agent/scripts/currency_cli.py <command> [flags]
+  ```
+- **Standalone extracted ZIP mode (from extracted `currency-intelligence-agent/` root):**
+  ```bash
+  python scripts/currency_cli.py <command> [flags]
+  ```
+
+Both modes share identical subcommands, arguments, exit codes, and JSON schemas.
 
 ---
 
@@ -73,7 +90,11 @@ Errors are serialized as structured JSON to `stdout` with no Python tracebacks i
 Convert a non-negative finite monetary amount using the latest ECB daily reference rate.
 
 ```bash
+# Repository-integrated mode
 python agent-skill/currency-intelligence-agent/scripts/currency_cli.py convert --amount 100 --base EUR --target USD
+
+# Standalone extracted ZIP mode
+python scripts/currency_cli.py convert --amount 100 --base EUR --target USD
 ```
 
 | Argument | Required | Default | Description |
@@ -92,7 +113,11 @@ python agent-skill/currency-intelligence-agent/scripts/currency_cli.py convert -
 Analyze historical ECB exchange-rate observations, summary statistics, trend classification, and daily log-return volatility (`ddof=1`).
 
 ```bash
+# Repository-integrated mode
 python agent-skill/currency-intelligence-agent/scripts/currency_cli.py history --base EUR --target USD --days 90 --include-series
+
+# Standalone extracted ZIP mode
+python scripts/currency_cli.py history --base EUR --target USD --days 90 --include-series
 ```
 
 | Argument | Required | Default | Description |
@@ -114,8 +139,13 @@ python agent-skill/currency-intelligence-agent/scripts/currency_cli.py history -
 Compare multiple currency pairs using either historical normalized summaries (`--mode summary`) or a recent 14-day watchlist snapshot (`--mode watchlist`).
 
 ```bash
+# Repository-integrated mode
 python agent-skill/currency-intelligence-agent/scripts/currency_cli.py compare --pairs EUR/USD USD/INR GBP/USD --mode summary --days 90
 python agent-skill/currency-intelligence-agent/scripts/currency_cli.py compare --mode watchlist
+
+# Standalone extracted ZIP mode
+python scripts/currency_cli.py compare --pairs EUR/USD USD/INR GBP/USD --mode summary --days 90
+python scripts/currency_cli.py compare --mode watchlist
 ```
 
 | Argument | Required | Default | Description |
@@ -136,7 +166,11 @@ python agent-skill/currency-intelligence-agent/scripts/currency_cli.py compare -
 Run expanding-window walk-forward validation across all four candidate models and generate a next-observation forecast. By default, **`PersistenceForecaster`** is retained as the production default regardless of marginal in-window MAE differences unless `--experimental-best` is explicitly supplied.
 
 ```bash
+# Repository-integrated mode
 python agent-skill/currency-intelligence-agent/scripts/currency_cli.py forecast --base EUR --target USD --days 180 --horizon 1
+
+# Standalone extracted ZIP mode
+python scripts/currency_cli.py forecast --base EUR --target USD --days 180 --horizon 1
 ```
 
 | Argument | Required | Default | Description |
@@ -156,10 +190,14 @@ python agent-skill/currency-intelligence-agent/scripts/currency_cli.py forecast 
 
 ### 3.5 `research`
 
-Query frozen empirical Phase 2G, 2I, and 2K evaluation tables from `experiments/`.
+Query frozen empirical Phase 2G, 2I, and 2K evaluation tables from `experiments/` (or `scripts/_backend/experiments/` inside the standalone ZIP bundle).
 
 ```bash
+# Repository-integrated mode
 python agent-skill/currency-intelligence-agent/scripts/currency_cli.py research --phase all --pair EUR/USD
+
+# Standalone extracted ZIP mode
+python scripts/currency_cli.py research --phase all --pair EUR/USD
 ```
 
 | Argument | Required | Default | Description |

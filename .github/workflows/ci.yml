@@ -40,4 +40,4 @@ jobs:
         run: python -m pytest -v
 
       - name: Run Ruff checks
-        run: python -m ruff check src tests
+        run: python -m ruff check src tests app.py agent-skill/currency-intelligence-agent/scripts
