@@ -11,9 +11,14 @@ def get_terminal_css() -> str:
     return """
 <style>
     .block-container {
-        padding-top: 1.4rem;
-        padding-bottom: 2.2rem;
+        padding-top: 1.15rem;
+        padding-bottom: 1.8rem;
         max-width: 1440px;
+    }
+
+    hr {
+        margin: 0.9rem 0;
+        border-color: #1E293B;
     }
 
     .ci-topbar {
@@ -22,8 +27,8 @@ def get_terminal_css() -> str:
         justify-content: space-between;
         align-items: center;
         gap: 0.75rem;
-        padding: 0.9rem 1.15rem;
-        margin-bottom: 0.75rem;
+        padding: 0.85rem 1.15rem;
+        margin-bottom: 0.65rem;
         background-color: #111827;
         border: 1px solid #1E293B;
         border-radius: 8px;
@@ -63,7 +68,7 @@ def get_terminal_css() -> str:
         padding: 0.35rem;
         border: 1px solid #1E293B;
         border-radius: 8px;
-        margin-bottom: 0.85rem;
+        margin-bottom: 0.75rem;
     }
 
     div[data-testid="stRadio"] > div[role="radiogroup"] > label {
@@ -83,8 +88,8 @@ def get_terminal_css() -> str:
         background-color: #111827;
         border: 1px solid #1E293B;
         border-radius: 8px;
-        padding: 1rem 1.1rem;
-        margin-bottom: 0.75rem;
+        padding: 0.95rem 1.05rem;
+        margin-bottom: 0.65rem;
     }
 
     .ci-panel-title {
@@ -93,18 +98,19 @@ def get_terminal_css() -> str:
         letter-spacing: 0.07em;
         text-transform: uppercase;
         color: #94A3B8;
-        margin-bottom: 0.65rem;
+        margin-bottom: 0.6rem;
         border-bottom: 1px solid #1E293B;
-        padding-bottom: 0.45rem;
+        padding-bottom: 0.42rem;
     }
 
     .ci-kv-row {
         display: flex;
         justify-content: space-between;
         align-items: baseline;
-        padding: 0.42rem 0;
+        gap: 0.65rem;
+        padding: 0.4rem 0;
         border-bottom: 1px solid rgba(30, 41, 59, 0.7);
-        font-size: 0.88rem;
+        font-size: 0.87rem;
     }
 
     .ci-kv-row:last-child {
@@ -120,6 +126,7 @@ def get_terminal_css() -> str:
         color: #F8FAFC;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
+        text-align: right;
     }
 
     .ci-pos {
@@ -174,15 +181,36 @@ def get_terminal_css() -> str:
         margin-top: 0.5rem;
     }
 
+    /* Uniform KPI cards that prevent clipping of long model names */
     [data-testid="stMetric"] {
         background-color: #111827;
         border: 1px solid #1E293B;
         border-radius: 8px;
         padding: 0.75rem 0.9rem;
+        min-height: 108px;
+        height: 100%;
     }
 
-    [data-testid="stMetricValue"] {
+    [data-testid="stMetricLabel"] p {
+        font-size: 0.80rem;
+        color: #94A3B8;
+        white-space: normal;
+        line-height: 1.25;
+    }
+
+    [data-testid="stMetricValue"] > div {
+        font-size: clamp(1.05rem, 1.32vw, 1.42rem);
+        line-height: 1.25;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-overflow: unset;
         font-variant-numeric: tabular-nums;
+    }
+
+    [data-testid="stMetricDelta"] > div {
+        font-size: 0.78rem;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 </style>
 """
@@ -196,6 +224,11 @@ def format_rate(rate: float) -> str:
 def format_signed_rate(value: float) -> str:
     """Format a signed rate change consistently."""
     return f"{value:+,.4f}" if abs(value) >= 1.0 else f"{value:+,.6f}"
+
+
+def format_pair_convention(source: str, target: str) -> str:
+    """Describe Base/Quote orientation clearly to avoid reciprocal confusion."""
+    return f"1 {source.strip().upper()} quoted in {target.strip().upper()}"
 
 
 def render_badge_html(

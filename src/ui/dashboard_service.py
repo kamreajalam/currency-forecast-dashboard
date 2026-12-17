@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from src.api.frankfurter import (
     FrankfurterClient,
@@ -581,6 +582,11 @@ class CurrencyInsightsSummary:
     forecast_next_rate: float | None = None
     forecast_mae: float | None = None
     forecast_rmse: float | None = None
+    evaluation_start_date: date | None = None
+    evaluation_end_date: date | None = None
+    validation_folds_count: int | None = None
+    historical_observations_count: int | None = None
+    min_train_size: int = DEFAULT_MIN_WALK_FORWARD_TRAIN_SIZE
 
 
 @dataclass(frozen=True)
@@ -642,6 +648,8 @@ def build_currency_insights(
         forecast_next_rate: float | None = fc.forecast_rate
         forecast_mae: float | None = fc.walk_forward_mae
         forecast_rmse: float | None = fc.walk_forward_rmse
+        validation_folds_count: int | None = fc.validation_folds_count
+        historical_observations_count: int | None = fc.historical_observations_count
         if fc.selected_model_name == forecast_bundle.production_model_name:
             model_status = (
                 "Production Default Active (PersistenceForecaster retained per Phase 2G-2K evaluation)"
@@ -653,6 +661,8 @@ def build_currency_insights(
         forecast_next_rate = None
         forecast_mae = None
         forecast_rmse = None
+        validation_folds_count = None
+        historical_observations_count = stats.observations_count
         model_status = "Production Default Ready (Forecast run pending or insufficient window)"
 
     return CurrencyInsightsSummary(
@@ -669,4 +679,34 @@ def build_currency_insights(
         forecast_next_rate=forecast_next_rate,
         forecast_mae=forecast_mae,
         forecast_rmse=forecast_rmse,
+        evaluation_start_date=stats.start_date,
+        evaluation_end_date=stats.end_date,
+        validation_folds_count=validation_folds_count,
+        historical_observations_count=historical_observations_count,
+        min_train_size=DEFAULT_MIN_WALK_FORWARD_TRAIN_SIZE,
     )
+
+
+def compute_multi_pair_summary_rows(
+    series_list: tuple[HistoricalRateSeries, ...],
+) -> tuple[dict[str, Any], ...]:
+    """Compute concise per-pair statistics for cross-pair comparison tables."""
+    summary_rows: list[dict[str, Any]] = []
+    for series in series_list:
+        if len(series) == 0:
+            continue
+        stats = compute_historical_summary(series)
+        daily_vol_pct, _ = _compute_daily_log_return_volatility_pct(series)
+        summary_rows.append(
+            {
+                "Currency Pair": f"{series.source_currency}/{series.target_currency}",
+                "Convention": f"1 {series.source_currency} in {series.target_currency}",
+                "Start Rate": round(stats.first_rate, 6),
+                "Latest Rate": round(stats.latest_rate, 6),
+                "Period Change (%)": round(stats.period_pct_change, 2),
+                "Daily Volatility (%)": round(daily_vol_pct, 3),
+                "Observations": stats.observations_count,
+                "Last Date": stats.end_date.isoformat(),
+            }
+        )
+    return tuple(summary_rows)

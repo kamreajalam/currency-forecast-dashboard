@@ -40,7 +40,10 @@ from src.ui import (
     build_multi_pair_chart_rows,
     build_multi_pair_vega_spec,
     build_watchlist_table_rows,
+    compute_axis_rate_format,
     compute_historical_summary,
+    compute_multi_pair_summary_rows,
+    format_pair_convention,
     format_rate,
     format_signed_rate,
     get_terminal_css,
@@ -253,10 +256,47 @@ def test_build_currency_insights_calculates_volatility_and_trend() -> None:
     assert insights.last_observation_date == series.dates[-1]
     assert insights.active_model_name == bundle.forecast_result.selected_model_name
     assert insights.forecast_next_rate == pytest.approx(bundle.forecast_result.forecast_rate)
+    assert insights.evaluation_start_date == series.start_date
+    assert insights.evaluation_end_date == series.end_date
+    assert insights.validation_folds_count == bundle.forecast_result.validation_folds_count
+    assert insights.min_train_size == 10
 
     obs_only = build_currency_insights(analysis, forecast_bundle=None)
     assert obs_only.forecast_next_rate is None
     assert "ready" in obs_only.model_status.lower()
+
+
+def test_different_evaluation_windows_yield_distinct_window_provenance() -> None:
+    """Overview-style shorter windows and Forecast-Lab longer windows carry distinct fold metadata."""
+    rates = tuple(1.00 + 0.002 * ((i * 7) % 5) + 0.001 * i for i in range(30))
+    long_series = _make_series(rates=rates)
+    short_series = HistoricalRateSeries(
+        source_currency=long_series.source_currency,
+        target_currency=long_series.target_currency,
+        start_date=long_series.observations[-15].date,
+        end_date=long_series.observations[-1].date,
+        observations=long_series.observations[-15:],
+    )
+
+    mock_service_short = _make_mock_service(series=short_series)
+    mock_service_long = _make_mock_service(series=long_series)
+
+    short_bundle = mock_service_short.generate_forecast("USD", "EUR", short_series.start_date, short_series.end_date)
+    long_bundle = mock_service_long.generate_forecast("USD", "EUR", long_series.start_date, long_series.end_date)
+
+    short_insights = build_currency_insights(
+        mock_service_short.get_historical_analysis("USD", "EUR", short_series.start_date, short_series.end_date),
+        forecast_bundle=short_bundle,
+    )
+    long_insights = build_currency_insights(
+        mock_service_long.get_historical_analysis("USD", "EUR", long_series.start_date, long_series.end_date),
+        forecast_bundle=long_bundle,
+    )
+
+    assert short_insights.validation_folds_count == 5
+    assert long_insights.validation_folds_count == 20
+    assert short_insights.evaluation_start_date != long_insights.evaluation_start_date
+    assert short_insights.forecast_mae != long_insights.forecast_mae
 
 
 def test_watchlist_and_multi_pair_comparison_resilience() -> None:
@@ -299,8 +339,13 @@ def test_watchlist_and_multi_pair_comparison_resilience() -> None:
 
     multi_rows = build_multi_pair_chart_rows(comp.series_list)
     assert multi_rows[0]["indexed_rate"] == pytest.approx(100.0)
-    multi_spec = build_multi_pair_vega_spec()
+    multi_spec = build_multi_pair_vega_spec(rows=multi_rows)
     assert "config" in multi_spec
+    assert multi_spec["autosize"] == {"type": "fit", "contains": "padding"}
+    multi_summary = compute_multi_pair_summary_rows(comp.series_list)
+    assert len(multi_summary) == 2
+    assert multi_summary[0]["Currency Pair"] == "EUR/USD"
+    assert multi_summary[0]["Convention"] == "1 EUR in USD"
 
 
 def test_generate_forecast_defaults_to_persistence_even_on_linear_trend() -> None:
@@ -394,6 +439,14 @@ def test_chart_and_table_builders_preserve_dates_and_avoid_fabrication() -> None
     hist_spec = build_historical_vega_spec("USD/EUR", min_rate=0.90, max_rate=0.93)
     assert "USD/EUR" in hist_spec["title"]
     assert hist_spec["config"]["background"] == "transparent"
+    assert hist_spec["autosize"] == {"type": "fit", "contains": "padding"}
+    assert hist_spec["padding"]["left"] >= 18
+    assert hist_spec["layer"][0]["encoding"]["y"]["axis"]["format"] == ".3f"
+
+    assert compute_axis_rate_format(0.895, 0.935) == ".3f"
+    assert compute_axis_rate_format(0.901, 0.908) == ".4f"
+    assert compute_axis_rate_format(84.50, 87.20) == ".2f"
+    assert compute_axis_rate_format(0.0061, 0.0069) == ".5f"
 
     fc_rows = build_forecast_chart_rows(series, bundle.horizon_steps, tail_points=10)
     assert len(fc_rows) == 10 + 1 + 2
@@ -421,10 +474,12 @@ def test_theme_helpers_and_streamlit_config_valid() -> None:
     assert format_rate(86.425) == "86.4250"
     assert format_rate(0.0067123) == "0.006712"
     assert format_signed_rate(-0.0042) == "-0.004200"
+    assert format_pair_convention("eur", "usd") == "1 EUR quoted in USD"
     assert "&lt;script&gt;" in render_badge_html("<script>", tone="forecast")
     css = get_terminal_css()
     assert ".ci-topbar" in css
     assert "#10B981" in css
+    assert "overflow-wrap: anywhere" in css
 
     config_data = tomllib.loads(STREAMLIT_CONFIG_PATH.read_text(encoding="utf-8"))
     assert config_data["theme"]["base"] == "dark"
@@ -450,7 +505,7 @@ def test_streamlit_apptest_navigation_and_views_offline() -> None:
         at = AppTest.from_file(APP_PATH)
         at.run(timeout=15)
         assert not at.exception
-        assert any(m.label == "Production Forecast Default" and m.value == "PersistenceForecaster" for m in at.metric)
+        assert any(m.label == "Production Forecast Model" and m.value == "PersistenceForecaster" for m in at.metric)
 
         # Test Overview quick preset EUR/USD and session logging
         at.button(key="overview_preset_eurusd").click().run(timeout=15)

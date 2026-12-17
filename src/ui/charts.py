@@ -9,8 +9,26 @@ from src.ml.walk_forward import WalkForwardComparison
 from src.ui.dashboard_service import ForecastStepPoint, WatchlistItem
 
 
+def compute_axis_rate_format(min_rate: float, max_rate: float) -> str:
+    """Choose consistent decimal precision for FX Y-axis labels across rate magnitudes."""
+    span = abs(max_rate - min_rate)
+    if max_rate >= 50.0:
+        if span >= 2.0:
+            return ".2f"
+        if span >= 0.25:
+            return ".3f"
+        return ".4f"
+    if min_rate >= 0.1:
+        if span >= 0.025:
+            return ".3f"
+        if span >= 0.005:
+            return ".4f"
+        return ".5f"
+    return ".5f" if span >= 0.0005 else ".6f"
+
+
 def _dark_terminal_vega_config() -> dict[str, Any]:
-    """Return consistent dark fintech Vega-Lite styling configuration."""
+    """Return consistent dark fintech Vega-Lite styling with generous label padding."""
     return {
         "background": "transparent",
         "view": {"stroke": "transparent"},
@@ -27,11 +45,21 @@ def _dark_terminal_vega_config() -> dict[str, Any]:
             "gridOpacity": 0.85,
             "domainColor": "#334155",
             "tickColor": "#334155",
-            "labelColor": "#94A3B8",
-            "titleColor": "#CBD5E1",
+            "labelColor": "#CBD5E1",
+            "titleColor": "#94A3B8",
             "labelFontSize": 11,
             "titleFontSize": 11,
-            "titlePadding": 8,
+            "labelPadding": 8,
+            "titlePadding": 12,
+        },
+        "axisY": {
+            "labelLimit": 140,
+            "titlePadding": 14,
+            "tickCount": 6,
+        },
+        "axisX": {
+            "labelLimit": 140,
+            "titlePadding": 10,
         },
         "legend": {
             "labelColor": "#CBD5E1",
@@ -41,6 +69,16 @@ def _dark_terminal_vega_config() -> dict[str, Any]:
             "orient": "top",
             "direction": "horizontal",
         },
+    }
+
+
+def _chart_layout_box(height: int) -> dict[str, Any]:
+    """Return responsive container sizing and safe padding preventing Y-axis clipping."""
+    return {
+        "width": "container",
+        "height": height,
+        "autosize": {"type": "fit", "contains": "padding"},
+        "padding": {"left": 18, "right": 14, "top": 12, "bottom": 12},
     }
 
 
@@ -88,18 +126,18 @@ def build_historical_vega_spec(
     pair_label: str,
     min_rate: float,
     max_rate: float,
-    height: int = 380,
+    height: int = 350,
 ) -> dict[str, Any]:
     """Return a dark-terminal Vega-Lite specification for the historical rate trend chart."""
     span = max_rate - min_rate
     pad = span * 0.14 if span > 0 else max(min_rate * 0.01, 1e-4)
     y_min = max(0.0, min_rate - pad)
     y_max = max_rate + pad
+    y_fmt = compute_axis_rate_format(y_min, y_max)
 
     return {
         "title": f"{pair_label} — Observed ECB Reference Rate History",
-        "width": "container",
-        "height": height,
+        **_chart_layout_box(height),
         "config": _dark_terminal_vega_config(),
         "layer": [
             {
@@ -130,7 +168,8 @@ def build_historical_vega_spec(
                         "field": "rate",
                         "type": "quantitative",
                         "title": f"Rate ({pair_label})",
-                        "scale": {"domain": [y_min, y_max]},
+                        "axis": {"format": y_fmt, "tickCount": 6, "labelLimit": 140},
+                        "scale": {"domain": [y_min, y_max], "nice": False},
                     },
                     "tooltip": [
                         {"field": "date", "type": "temporal", "title": "Observation Date", "format": "%Y-%m-%d"},
@@ -143,7 +182,11 @@ def build_historical_vega_spec(
             {
                 "mark": {"type": "rule", "color": "#10B981", "strokeDash": [6, 4], "strokeWidth": 1.6},
                 "encoding": {
-                    "y": {"field": "average", "type": "quantitative"},
+                    "y": {
+                        "field": "average",
+                        "type": "quantitative",
+                        "scale": {"domain": [y_min, y_max], "nice": False},
+                    },
                     "tooltip": [
                         {"field": "average", "type": "quantitative", "title": "Period Mean", "format": ".6f"}
                     ],
@@ -178,7 +221,6 @@ def build_forecast_chart_rows(
         )
         order_idx += 1
 
-    # Anchor forecast line at the last historical observation so the transition is continuous
     origin_obs = trailing[-1]
     rows.append(
         {
@@ -209,18 +251,21 @@ def build_forecast_vega_spec(
     pair_label: str,
     model_name: str,
     rows: list[dict[str, Any]],
+    height: int = 320,
 ) -> dict[str, Any]:
     """Return a dark Vega-Lite spec distinguishing historical rates from forecasts."""
-    rates = [float(r["rate"]) for r in rows]
+    rates = [float(r["rate"]) for r in rows] if rows else [0.0, 1.0]
     min_rate = min(rates)
     max_rate = max(rates)
     span = max_rate - min_rate
     pad = span * 0.20 if span > 0 else max(min_rate * 0.005, 1e-4)
+    y_min = max(0.0, min_rate - pad)
+    y_max = max_rate + pad
+    y_fmt = compute_axis_rate_format(y_min, y_max)
 
     return {
         "title": f"{pair_label} — Recent History vs {model_name} Forecast",
-        "width": "container",
-        "height": 340,
+        **_chart_layout_box(height),
         "config": _dark_terminal_vega_config(),
         "mark": {"type": "line", "point": {"filled": True, "size": 45}, "strokeWidth": 2.4},
         "encoding": {
@@ -235,7 +280,8 @@ def build_forecast_vega_spec(
                 "field": "rate",
                 "type": "quantitative",
                 "title": f"Rate ({pair_label})",
-                "scale": {"domain": [max(0.0, min_rate - pad), max_rate + pad]},
+                "axis": {"format": y_fmt, "tickCount": 6, "labelLimit": 140},
+                "scale": {"domain": [y_min, y_max], "nice": False},
             },
             "color": {
                 "field": "series",
@@ -301,6 +347,7 @@ def build_actual_vs_predicted_vega_spec(
     pair_label: str,
     model_name: str,
     rows: list[dict[str, Any]],
+    height: int = 320,
 ) -> dict[str, Any]:
     """Return dark Vega-Lite chart spec comparing walk-forward actual vs predicted rates."""
     rates = [float(r["rate"]) for r in rows] if rows else [0.0, 1.0]
@@ -308,11 +355,13 @@ def build_actual_vs_predicted_vega_spec(
     max_rate = max(rates)
     span = max_rate - min_rate
     pad = span * 0.14 if span > 0 else max(min_rate * 0.005, 1e-4)
+    y_min = max(0.0, min_rate - pad)
+    y_max = max_rate + pad
+    y_fmt = compute_axis_rate_format(y_min, y_max)
 
     return {
         "title": f"{pair_label} — Out-of-Sample Actual vs Predicted ({model_name})",
-        "width": "container",
-        "height": 340,
+        **_chart_layout_box(height),
         "config": _dark_terminal_vega_config(),
         "mark": {"type": "line", "point": {"size": 24}, "strokeWidth": 2.2},
         "encoding": {
@@ -326,7 +375,8 @@ def build_actual_vs_predicted_vega_spec(
                 "field": "rate",
                 "type": "quantitative",
                 "title": f"Rate ({pair_label})",
-                "scale": {"domain": [max(0.0, min_rate - pad), max_rate + pad]},
+                "axis": {"format": y_fmt, "tickCount": 6, "labelLimit": 140},
+                "scale": {"domain": [y_min, y_max], "nice": False},
             },
             "color": {
                 "field": "series",
@@ -380,12 +430,24 @@ def build_multi_pair_chart_rows(
     return rows
 
 
-def build_multi_pair_vega_spec(height: int = 340) -> dict[str, Any]:
-    """Return dark Vega-Lite comparison spec normalizing multiple currency pairs (Base=100)."""
+def build_multi_pair_vega_spec(
+    rows: list[dict[str, Any]] | None = None,
+    height: int = 310,
+) -> dict[str, Any]:
+    """Return compact dark Vega-Lite comparison spec normalizing pairs to Base=100."""
+    if rows:
+        vals = [float(r["indexed_rate"]) for r in rows] + [100.0]
+        min_idx = min(vals)
+        max_idx = max(vals)
+        span = max_idx - min_idx
+        pad = span * 0.14 if span > 0 else 1.0
+        y_domain = [round(min_idx - pad, 3), round(max_idx + pad, 3)]
+    else:
+        y_domain = [95.0, 105.0]
+
     return {
         "title": "Cross-Pair Relative Performance (Normalized Index = 100 at Window Start)",
-        "width": "container",
-        "height": height,
+        **_chart_layout_box(height),
         "config": _dark_terminal_vega_config(),
         "layer": [
             {
@@ -401,7 +463,8 @@ def build_multi_pair_vega_spec(height: int = 340) -> dict[str, Any]:
                         "field": "indexed_rate",
                         "type": "quantitative",
                         "title": "Indexed Level (Start = 100)",
-                        "scale": {"zero": False},
+                        "axis": {"format": ".1f", "tickCount": 6, "labelLimit": 120},
+                        "scale": {"domain": y_domain, "nice": False},
                     },
                     "color": {
                         "field": "pair",
@@ -422,7 +485,12 @@ def build_multi_pair_vega_spec(height: int = 340) -> dict[str, Any]:
             },
             {
                 "mark": {"type": "rule", "color": "#475569", "strokeDash": [4, 4], "strokeWidth": 1.2},
-                "encoding": {"y": {"datum": 100}},
+                "encoding": {
+                    "y": {
+                        "datum": 100,
+                        "scale": {"domain": y_domain, "nice": False},
+                    }
+                },
             },
         ],
     }
@@ -507,8 +575,7 @@ def build_mae_bar_vega_spec(pair_label: str) -> dict[str, Any]:
     """Return a dark horizontal bar chart spec comparing candidate model walk-forward MAE."""
     return {
         "title": f"{pair_label} — Walk-Forward MAE Benchmark (Lower Is Better)",
-        "width": "container",
-        "height": 230,
+        **_chart_layout_box(220),
         "config": _dark_terminal_vega_config(),
         "mark": {"type": "bar", "cornerRadiusEnd": 4},
         "encoding": {
@@ -517,11 +584,13 @@ def build_mae_bar_vega_spec(pair_label: str) -> dict[str, Any]:
                 "type": "nominal",
                 "sort": "x",
                 "title": None,
+                "axis": {"labelLimit": 240, "labelPadding": 8},
             },
             "x": {
                 "field": "Walk-Forward MAE",
                 "type": "quantitative",
                 "title": "Walk-Forward Mean Absolute Error (MAE)",
+                "axis": {"format": ".5f", "tickCount": 5},
             },
             "color": {
                 "condition": {

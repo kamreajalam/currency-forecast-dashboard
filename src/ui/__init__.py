@@ -13,6 +13,7 @@ from src.ui.charts import (
     build_multi_pair_chart_rows,
     build_multi_pair_vega_spec,
     build_watchlist_table_rows,
+    compute_axis_rate_format,
 )
 from src.ui.dashboard_service import (
     CORE_COMPARISON_PAIRS,
@@ -35,9 +36,11 @@ from src.ui.dashboard_service import (
     WatchlistItem,
     build_currency_insights,
     compute_historical_summary,
+    compute_multi_pair_summary_rows,
     load_research_benchmarks,
 )
 from src.ui.theme import (
+    format_pair_convention,
     format_rate,
     format_signed_rate,
     get_terminal_css,
@@ -87,7 +90,10 @@ __all__ = [
     "build_multi_pair_chart_rows",
     "build_multi_pair_vega_spec",
     "build_watchlist_table_rows",
+    "compute_axis_rate_format",
     "compute_historical_summary",
+    "compute_multi_pair_summary_rows",
+    "format_pair_convention",
     "format_rate",
     "format_signed_rate",
     "get_terminal_css",

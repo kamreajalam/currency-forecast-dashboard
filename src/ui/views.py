@@ -6,7 +6,6 @@ import html
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -44,6 +43,7 @@ from src.ui.dashboard_service import (
     DEFAULT_HISTORY_WINDOW_DAYS,
     MAX_UI_FORECAST_HORIZON,
     CurrencyCatalog,
+    CurrencyInsightsSummary,
     ForecastDashboardBundle,
     HistoricalAnalysisResult,
     MultiPairComparisonResult,
@@ -51,8 +51,14 @@ from src.ui.dashboard_service import (
     ResearchExperimentBenchmarks,
     WatchlistItem,
     build_currency_insights,
+    compute_multi_pair_summary_rows,
 )
-from src.ui.theme import format_rate, format_signed_rate, render_badge_html
+from src.ui.theme import (
+    format_pair_convention,
+    format_rate,
+    format_signed_rate,
+    render_badge_html,
+)
 
 TOP_NAV_SECTIONS: tuple[str, ...] = (
     "Overview",
@@ -200,7 +206,7 @@ def render_pair_controls(
     c_base, c_target, c_swap = st.columns([4, 4, 2], vertical_alignment="bottom")
     with c_base:
         base_code = st.selectbox(
-            "Base Currency",
+            "Base Currency (1 Unit)",
             options=codes,
             key=base_key,
             format_func=lambda code: (
@@ -213,7 +219,7 @@ def render_pair_controls(
         )
     with c_target:
         target_code = st.selectbox(
-            "Target Currency",
+            "Quote Currency (Target)",
             options=codes,
             key=target_key,
             format_func=lambda code: (
@@ -230,14 +236,16 @@ def render_pair_controls(
             key=f"{key_prefix}_swap_btn",
             on_click=swap_session_currencies,
             width="stretch",
+            help="Invert Base/Quote pair (e.g., switch between USD/EUR and EUR/USD).",
         )
 
     return str(base_code), str(target_code)
 
 
 def _render_insights_panel(
-    insights: Any,
+    insights: CurrencyInsightsSummary,
     snapshot: PairOverviewSnapshot,
+    window_label: str,
 ) -> None:
     """Render structured AI Insights panel with explicit observed vs model distinction."""
     pct_class = "ci-pos" if insights.period_pct_change > 0 else "ci-neg" if insights.period_pct_change < 0 else ""
@@ -255,16 +263,28 @@ def _render_insights_panel(
     mae_str = f"{insights.forecast_mae:.6f}" if insights.forecast_mae is not None else "N/A"
     rmse_str = f"{insights.forecast_rmse:.6f}" if insights.forecast_rmse is not None else "N/A"
 
+    window_range_str = (
+        f"{insights.evaluation_start_date.isoformat()} .. {insights.evaluation_end_date.isoformat()}"
+        if insights.evaluation_start_date and insights.evaluation_end_date
+        else "N/A"
+    )
+    folds_str = (
+        f"{insights.validation_folds_count} folds (min_train={insights.min_train_size})"
+        if insights.validation_folds_count is not None
+        else "Insufficient window"
+    )
+    convention_str = format_pair_convention(snapshot.source_currency, snapshot.target_currency)
+
     panel_html = f"""
     <div class="ci-panel">
         <div class="ci-panel-title">Analytical Insights Panel</div>
         <div style="margin-bottom: 0.6rem;">{observed_badge} {trend_badge}</div>
         <div class="ci-kv-row">
-            <span class="ci-kv-label">Selected Currency Pair</span>
-            <span class="ci-kv-value">{html.escape(insights.pair_label)}</span>
+            <span class="ci-kv-label">Selected Pair</span>
+            <span class="ci-kv-value">{html.escape(insights.pair_label)} ({html.escape(convention_str)})</span>
         </div>
         <div class="ci-kv-row">
-            <span class="ci-kv-label">Historical Trend Direction</span>
+            <span class="ci-kv-label">Trend Direction ({html.escape(window_label)})</span>
             <span class="ci-kv-value {pct_class}">{html.escape(insights.trend_direction)}</span>
         </div>
         <div class="ci-kv-row">
@@ -289,13 +309,22 @@ def _render_insights_panel(
             <span class="ci-kv-value ci-amber">{forecast_value_str}</span>
         </div>
         <div class="ci-kv-row">
-            <span class="ci-kv-label">Walk-Forward MAE / RMSE</span>
+            <span class="ci-kv-label">Walk-Forward Window ({html.escape(window_label)})</span>
+            <span class="ci-kv-value">{html.escape(window_range_str)}</span>
+        </div>
+        <div class="ci-kv-row">
+            <span class="ci-kv-label">Walk-Forward Folds</span>
+            <span class="ci-kv-value">{html.escape(folds_str)}</span>
+        </div>
+        <div class="ci-kv-row">
+            <span class="ci-kv-label">MAE / RMSE ({html.escape(window_label)} Window)</span>
             <span class="ci-kv-value">{mae_str} / {rmse_str}</span>
         </div>
         <div class="ci-subnote">
-            <b>Transparency:</b> {html.escape(insights.model_status)}.
-            Observed statistics reflect historical ECB daily reference rates fixed ~16:00 CET via Frankfurter,
-            never live bid/ask quotes or synthetic market news.
+            <b>Methodology &amp; Transparency:</b> {html.escape(insights.model_status)}.
+            Overview MAE/RMSE reflect this exact <b>{html.escape(window_label)}</b> window ({html.escape(folds_str)});
+            <b>Forecast Lab</b> defaults to 180 days so fold counts and error metrics naturally differ across ranges.
+            Frankfurter rates represent ECB daily fixings (~16:00 CET), never live quotes or synthetic news.
         </div>
     </div>
     """
@@ -334,7 +363,6 @@ def render_overview_workspace(
             key="overview_end_date",
         )
 
-    # Top KPI strip
     try:
         snapshot = callbacks.load_overview(source, target, today_utc)
     except Exception as exc:  # noqa: BLE001
@@ -370,14 +398,16 @@ def render_overview_workspace(
 
     stats = analysis.stats
     pair_label = f"{analysis.series.source_currency}/{analysis.series.target_currency}"
+    inverse_rate = 1.0 / snapshot.latest_rate
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
         st.metric(
             label="Selected Currency Pair",
             value=pair_label,
-            delta=f"{catalog.names.get(source, source)} -> {catalog.names.get(target, target)}",
+            delta=format_pair_convention(source, target),
             delta_color="off",
+            help=f"Base: {catalog.names.get(source, source)} -> Quote: {catalog.names.get(target, target)}. Use Swap Pair to invert.",
         )
     with k2:
         daily_delta = (
@@ -386,22 +416,28 @@ def render_overview_workspace(
             else "Latest ECB fixing"
         )
         st.metric(
-            label=f"Latest Reference Rate (1 {source})",
+            label=f"Latest Rate (1 {source} in {target})",
             value=f"{format_rate(snapshot.latest_rate)} {target}",
             delta=daily_delta,
+            help=f"Reciprocal {target}/{source}: 1 {target} = {format_rate(inverse_rate)} {source}",
         )
     with k3:
         st.metric(
             label=f"Period Change ({window_choice})",
             value=f"{stats.period_pct_change:+.2f}%",
-            delta=f"{format_signed_rate(stats.period_change)} ({stats.observations_count} obs)",
+            delta=f"{format_signed_rate(stats.period_change)} ({stats.observations_count} ECB obs)",
+            help=f"Change from {stats.start_date.isoformat()} ({format_rate(stats.first_rate)}) to {stats.end_date.isoformat()} ({format_rate(stats.latest_rate)}).",
         )
     with k4:
         st.metric(
-            label="Production Forecast Default",
+            label="Production Forecast Model",
             value="PersistenceForecaster",
-            delta=f"Last obs: {stats.end_date.isoformat()}",
+            delta=f"Origin: {stats.end_date.isoformat()} | Window: {window_choice}",
             delta_color="off",
+            help=(
+                "Retained as production default per Phase 2G-2K research. "
+                "Overview evaluates the active Lookback Window; Forecast Lab defaults to a 180d window."
+            ),
         )
 
     # Split Terminal Workspace: Main Historical Chart + AI Insights Panel
@@ -409,15 +445,16 @@ def render_overview_workspace(
     with chart_col:
         st.subheader(f"Main Exchange-Rate Chart — {pair_label}")
         st.caption(
-            f"Observed European Central Bank daily reference rates ({stats.start_date.isoformat()} to "
-            f"{stats.end_date.isoformat()}); dashed green line shows period mean ({format_rate(stats.mean_rate)})."
+            f"Observed ECB reference rates ({format_pair_convention(source, target)}) from "
+            f"{stats.start_date.isoformat()} to {stats.end_date.isoformat()}; inverse {target}/{source} = "
+            f"{format_rate(inverse_rate)} {source}. Dashed green line shows period mean ({format_rate(stats.mean_rate)})."
         )
         chart_rows = build_historical_chart_rows(analysis.series, average_rate=stats.mean_rate)
         chart_spec = build_historical_vega_spec(
-            pair_label=pair_label,
+            pair_label=f"{pair_label} (1 {source} in {target})",
             min_rate=stats.min_rate,
             max_rate=stats.max_rate,
-            height=390,
+            height=350,
         )
         st.vega_lite_chart(pd.DataFrame(chart_rows), chart_spec, width="stretch")
 
@@ -432,7 +469,7 @@ def render_overview_workspace(
     with insights_col:
         st.subheader("Insights & Status")
         insights = build_currency_insights(analysis, forecast_bundle=forecast_bundle)
-        _render_insights_panel(insights, snapshot)
+        _render_insights_panel(insights, snapshot, window_label=str(window_choice))
 
     st.divider()
 
@@ -440,7 +477,10 @@ def render_overview_workspace(
     watch_col, conv_col = st.columns([6.3, 3.7], gap="large")
     with watch_col:
         st.subheader("Currency Watchlist")
-        st.caption("Latest ECB daily reference observations across benchmark currency pairs.")
+        st.caption(
+            "Market-standard pairs (BASE/QUOTE = value of 1 Base unit in Quote). "
+            "For example, EUR/USD expresses 1 EUR in USD whereas USD/EUR is its reciprocal (1 / rate)."
+        )
         watchlist_items = callbacks.load_watchlist(today_utc)
         watchlist_rows = build_watchlist_table_rows(watchlist_items)
         st.dataframe(
@@ -448,18 +488,20 @@ def render_overview_workspace(
             width="stretch",
             hide_index=True,
             column_config={
-                "Latest Rate": st.column_config.NumberColumn(format="%.4f"),
-                "Previous Rate": st.column_config.NumberColumn(format="%.4f"),
-                "Absolute Change": st.column_config.NumberColumn(format="%+.4f"),
-                "Percentage Change (%)": st.column_config.NumberColumn(format="%+.2f%%"),
+                "Currency Pair": st.column_config.TextColumn(width="small"),
+                "Latest Rate": st.column_config.NumberColumn(format="%.4f", width="small"),
+                "Previous Rate": st.column_config.NumberColumn(format="%.4f", width="small"),
+                "Absolute Change": st.column_config.NumberColumn(format="%+.5f", width="small"),
+                "Percentage Change (%)": st.column_config.NumberColumn(format="%+.2f%%", width="small"),
+                "Observation Date": st.column_config.TextColumn(width="medium"),
             },
         )
 
     with conv_col:
         st.subheader("Quick Spot Converter")
-        st.caption(f"Converting {source} to {target} via ECB reference rate.")
+        st.caption(f"Converting {source} to {target} ({format_pair_convention(source, target)}).")
         amount = st.number_input(
-            "Amount",
+            f"Amount ({source})",
             min_value=0.0,
             value=100.0,
             step=10.0,
@@ -468,11 +510,17 @@ def render_overview_workspace(
         )
         try:
             conv_res = callbacks.convert_amount(float(amount), source, target)
+            inv_conv = 1.0 / conv_res.exchange_rate
             st.metric(
                 label=f"Converted Value ({target})",
                 value=f"{conv_res.converted_amount:,.4f} {conv_res.target_currency}",
                 delta=f"1 {conv_res.source_currency} = {format_rate(conv_res.exchange_rate)} {conv_res.target_currency}",
                 delta_color="off",
+                help=f"Reciprocal: 1 {conv_res.target_currency} = {format_rate(inv_conv)} {conv_res.source_currency}",
+            )
+            st.caption(
+                f"Reciprocal ({conv_res.target_currency}/{conv_res.source_currency}): "
+                f"`1 {conv_res.target_currency} = {format_rate(inv_conv)} {conv_res.source_currency}`"
             )
             if st.button("Log Conversion to Session", key="overview_log_conv_btn", width="stretch"):
                 st.session_state.conversion_history.append(
@@ -549,13 +597,29 @@ def render_market_analytics_workspace(
                 chart_rows = build_historical_chart_rows(analysis.series, average_rate=stats.mean_rate)
                 st.vega_lite_chart(
                     pd.DataFrame(chart_rows),
-                    build_historical_vega_spec(pair_display, stats.min_rate, stats.max_rate),
+                    build_historical_vega_spec(
+                        f"{pair_display} (1 {analysis.series.source_currency} in {analysis.series.target_currency})",
+                        stats.min_rate,
+                        stats.max_rate,
+                        height=350,
+                    ),
                     width="stretch",
                 )
 
-                st.markdown(f"**Observed ECB Reference Table — {pair_display}**")
+                st.markdown(f"**Observed ECB Reference Table — {pair_display} ({format_pair_convention(source, target)})**")
                 hist_df = pd.DataFrame(build_historical_table_rows(analysis.series))
-                st.dataframe(hist_df, width="stretch", hide_index=True, height=310)
+                st.dataframe(
+                    hist_df,
+                    width="stretch",
+                    hide_index=True,
+                    height=300,
+                    column_config={
+                        "Date": st.column_config.TextColumn(width="small"),
+                        "Exchange Rate": st.column_config.NumberColumn(format="%.6f", width="small"),
+                        "Daily Change": st.column_config.NumberColumn(format="%+.6f", width="small"),
+                        "Daily Change (%)": st.column_config.NumberColumn(format="%+.4f%%", width="small"),
+                    },
+                )
                 st.download_button(
                     label=f"Download {analysis.series.source_currency}_{analysis.series.target_currency} CSV",
                     data=hist_df.to_csv(index=False).encode("utf-8"),
@@ -566,7 +630,7 @@ def render_market_analytics_workspace(
 
     with tab_compare:
         st.caption(
-            "Compares selected currency pairs on a normalized Base = 100 scale starting from each pair's "
+            "Compares selected pairs on a normalized Index = 100 scale starting from each pair's "
             "first available ECB observation inside the selected date window."
         )
         default_pair_labels = [f"{a}/{b}" for a, b in CORE_COMPARISON_PAIRS]
@@ -590,11 +654,33 @@ def render_market_analytics_workspace(
                     st.warning(f"{p_err}: {msg}")
             if comp_res.series_list:
                 multi_rows = build_multi_pair_chart_rows(comp_res.series_list)
-                st.vega_lite_chart(pd.DataFrame(multi_rows), build_multi_pair_vega_spec(), width="stretch")
+                st.vega_lite_chart(
+                    pd.DataFrame(multi_rows),
+                    build_multi_pair_vega_spec(rows=multi_rows, height=310),
+                    width="stretch",
+                )
+                summary_rows = compute_multi_pair_summary_rows(comp_res.series_list)
+                if summary_rows:
+                    st.markdown("**Cross-Pair Window Summary**")
+                    st.dataframe(
+                        pd.DataFrame(summary_rows),
+                        width="stretch",
+                        hide_index=True,
+                        column_config={
+                            "Currency Pair": st.column_config.TextColumn(width="small"),
+                            "Convention": st.column_config.TextColumn(width="medium"),
+                            "Start Rate": st.column_config.NumberColumn(format="%.4f", width="small"),
+                            "Latest Rate": st.column_config.NumberColumn(format="%.4f", width="small"),
+                            "Period Change (%)": st.column_config.NumberColumn(format="%+.2f%%", width="small"),
+                            "Daily Volatility (%)": st.column_config.NumberColumn(format="%.3f%%", width="small"),
+                            "Observations": st.column_config.NumberColumn(format="%d", width="small"),
+                            "Last Date": st.column_config.TextColumn(width="small"),
+                        },
+                    )
 
     with tab_converter:
         conv_amount = st.number_input(
-            "Amount to Convert",
+            f"Amount to Convert ({source})",
             min_value=0.0,
             value=100.0,
             step=10.0,
@@ -603,17 +689,19 @@ def render_market_analytics_workspace(
         )
         try:
             conv_res = callbacks.convert_amount(float(conv_amount), source, target)
+            inv_rate = 1.0 / conv_res.exchange_rate
             r1, r2, r3 = st.columns(3)
             with r1:
                 st.metric("Converted Amount", f"{conv_res.converted_amount:,.4f} {conv_res.target_currency}")
             with r2:
                 st.metric(f"Exchange Rate (1 {conv_res.source_currency})", f"{format_rate(conv_res.exchange_rate)} {conv_res.target_currency}")
             with r3:
-                st.metric(f"Inverse Rate (1 {conv_res.target_currency})", f"{format_rate(1.0 / conv_res.exchange_rate)} {conv_res.source_currency}")
+                st.metric(f"Inverse Rate (1 {conv_res.target_currency})", f"{format_rate(inv_rate)} {conv_res.source_currency}")
 
             st.success(
                 f"{conv_res.original_amount:,.2f} {conv_res.source_currency} = "
-                f"{conv_res.converted_amount:,.4f} {conv_res.target_currency}"
+                f"{conv_res.converted_amount:,.4f} {conv_res.target_currency} "
+                f"(Reciprocal: 1 {conv_res.target_currency} = {format_rate(inv_rate)} {conv_res.source_currency})"
             )
             if st.button("Save Conversion to Session History", key="save_conversion_btn"):
                 st.session_state.conversion_history.append(
@@ -634,6 +722,13 @@ def render_market_analytics_workspace(
                 pd.DataFrame(reversed(st.session_state.conversion_history[-10:])),
                 width="stretch",
                 hide_index=True,
+                column_config={
+                    "Timestamp (UTC)": st.column_config.TextColumn(width="medium"),
+                    "Pair": st.column_config.TextColumn(width="small"),
+                    "Input Amount": st.column_config.NumberColumn(format="%.2f", width="small"),
+                    "Exchange Rate": st.column_config.NumberColumn(format="%.6f", width="small"),
+                    "Converted Amount": st.column_config.NumberColumn(format="%.4f", width="small"),
+                },
             )
         else:
             st.info("No conversions logged in this session yet.")
@@ -717,13 +812,14 @@ def render_forecast_lab_workspace(
 
     fc = bundle.forecast_result
     pair_label = f"{fc.source_currency}/{fc.target_currency}"
+    span_days = (end_dt - start_dt).days
 
     if fc.warning_message:
         st.warning(fc.warning_message)
     if bundle.strategy_note:
         st.info(bundle.strategy_note)
 
-    # Forecast Monitor Metrics (all 6 required attributes clearly visible)
+    # Forecast Monitor Metrics
     m_row1 = st.columns(3)
     with m_row1[0]:
         st.metric(
@@ -731,47 +827,71 @@ def render_forecast_lab_workspace(
             fc.selected_model_name,
             delta="Production Default" if fc.selected_model_name == bundle.production_model_name else "Experimental Override",
             delta_color="off",
+            help="PersistenceForecaster predicts the latest observed rate for next ECB working days.",
         )
     with m_row1[1]:
         st.metric(
             "Forecast Horizon",
             f"{len(bundle.horizon_steps)} ECB Step(s)",
-            delta="target_date=None (No fake dates)",
+            delta="target_date=None (No fabricated dates)",
             delta_color="off",
         )
     with m_row1[2]:
         st.metric(
             "Historical Observations",
-            f"{fc.historical_observations_count}",
-            delta=f"{fc.validation_folds_count} walk-forward folds",
+            f"{fc.historical_observations_count} ({span_days}d window)",
+            delta=f"{fc.validation_folds_count} folds | min_train={int(min_train_size)}",
             delta_color="off",
+            help=f"Evaluation range: {historical_analysis.stats.start_date.isoformat()} to {fc.last_observation_date.isoformat()}.",
         )
 
     m_row2 = st.columns(3)
     with m_row2[0]:
         st.metric(
-            "Predicted Next Rate (+1)",
+            f"Predicted Next Rate (+1, 1 {fc.source_currency})",
             f"{format_rate(fc.forecast_rate)} {fc.target_currency}",
             delta=f"{format_signed_rate(fc.predicted_change)} vs {fc.last_observation_date.isoformat()}",
         )
     with m_row2[1]:
-        st.metric("Walk-Forward MAE", f"{fc.walk_forward_mae:.6f}", delta="Out-of-sample error", delta_color="off")
+        st.metric(
+            f"Walk-Forward MAE ({span_days}d Window)",
+            f"{fc.walk_forward_mae:.6f}",
+            delta=f"{fc.validation_folds_count} folds ({fc.selected_model_name})",
+            delta_color="off",
+            help="Out-of-sample MAE aggregated across this window's walk-forward folds. Differs from Overview when date ranges differ.",
+        )
     with m_row2[2]:
-        st.metric("Walk-Forward RMSE", f"{fc.walk_forward_rmse:.6f}", delta="Out-of-sample error", delta_color="off")
+        st.metric(
+            f"Walk-Forward RMSE ({span_days}d Window)",
+            f"{fc.walk_forward_rmse:.6f}",
+            delta=f"{historical_analysis.stats.start_date.isoformat()} .. {fc.last_observation_date.isoformat()}",
+            delta_color="off",
+            help="Out-of-sample RMSE aggregated across this window's walk-forward folds.",
+        )
 
     chart_left, chart_right = st.columns(2, gap="medium")
     with chart_left:
         fc_rows = build_forecast_chart_rows(historical_analysis.series, bundle.horizon_steps, tail_points=30)
         st.vega_lite_chart(
             pd.DataFrame(fc_rows),
-            build_forecast_vega_spec(pair_label, fc.selected_model_name, fc_rows),
+            build_forecast_vega_spec(
+                f"{pair_label} (1 {fc.source_currency} in {fc.target_currency})",
+                fc.selected_model_name,
+                fc_rows,
+                height=320,
+            ),
             width="stretch",
         )
     with chart_right:
         avp_rows = build_actual_vs_predicted_rows(bundle.candidate_comparison, fc.selected_model_name, max_points=90)
         st.vega_lite_chart(
             pd.DataFrame(avp_rows),
-            build_actual_vs_predicted_vega_spec(pair_label, fc.selected_model_name, avp_rows),
+            build_actual_vs_predicted_vega_spec(
+                f"{pair_label} (1 {fc.source_currency} in {fc.target_currency})",
+                fc.selected_model_name,
+                avp_rows,
+                height=320,
+            ),
             width="stretch",
         )
 
@@ -789,7 +909,19 @@ def render_forecast_lab_workspace(
             }
             for step in bundle.horizon_steps
         ]
-        st.dataframe(pd.DataFrame(step_table), width="stretch", hide_index=True)
+        st.dataframe(
+            pd.DataFrame(step_table),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Step": st.column_config.TextColumn(width="small"),
+                "Target Publication": st.column_config.TextColumn(width="medium"),
+                "Predicted Rate": st.column_config.NumberColumn(format="%.6f", width="small"),
+                "Change vs Origin": st.column_config.NumberColumn(format="%+.6f", width="small"),
+                "Change (%)": st.column_config.NumberColumn(format="%+.4f%%", width="small"),
+                "Model": st.column_config.TextColumn(width="medium"),
+            },
+        )
 
     with tbl2:
         st.markdown("**4-Model Walk-Forward Benchmark Comparison**")
@@ -799,7 +931,19 @@ def render_forecast_lab_workspace(
             production_model_name=bundle.production_model_name,
         )
         comp_df = pd.DataFrame(comp_rows)
-        st.dataframe(comp_df, width="stretch", hide_index=True)
+        st.dataframe(
+            comp_df,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Model": st.column_config.TextColumn(width="medium"),
+                "Walk-Forward MAE": st.column_config.NumberColumn(format="%.6f", width="small"),
+                "Walk-Forward RMSE": st.column_config.NumberColumn(format="%.6f", width="small"),
+                "MAE vs Persistence (%)": st.column_config.NumberColumn(format="%+.2f%%", width="small"),
+                "Folds": st.column_config.NumberColumn(format="%d", width="small"),
+                "Status": st.column_config.TextColumn(width="medium"),
+            },
+        )
 
     st.vega_lite_chart(comp_df, build_mae_bar_vega_spec(pair_label), width="stretch")
 
