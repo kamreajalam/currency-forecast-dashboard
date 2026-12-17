@@ -11,7 +11,7 @@ def get_terminal_css() -> str:
     return """
 <style>
     .block-container {
-        padding-top: 1.15rem;
+        padding-top: 4.25rem;
         padding-bottom: 1.8rem;
         max-width: 1440px;
     }
