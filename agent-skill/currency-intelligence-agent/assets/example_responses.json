@@ -1,0 +1,315 @@
+{
+  "schema_version": "1.0",
+  "examples": {
+    "convert": {
+      "ok": true,
+      "schema_version": "1.0",
+      "command": "convert",
+      "data_source": "Frankfurter API (ECB daily reference rates)",
+      "rate_type": "ECB daily reference rate (non-executable)",
+      "observed": {
+        "pair": "EUR/USD",
+        "base_currency": "EUR",
+        "target_currency": "USD",
+        "convention": "1 EUR in USD",
+        "original_amount": 100.0,
+        "exchange_rate": 1.0957,
+        "inverse_rate": 0.9126585744273068,
+        "converted_amount": 109.57,
+        "is_identity_pair": false
+      },
+      "model_generated": null,
+      "limitations": [
+        "Rates reflect European Central Bank (ECB) daily reference rates published around 16:00 CET on ESCB working days, not live bid/ask or executable trading quotes.",
+        "Weekends and ECB bank holidays contain no rate observations and are never interpolated or fabricated.",
+        "Conversion is an indicative unrounded calculation using the latest available ECB daily reference rate without bid/ask spread or transaction fees."
+      ]
+    },
+    "history": {
+      "ok": true,
+      "schema_version": "1.0",
+      "command": "history",
+      "data_source": "Frankfurter API (ECB daily reference rates)",
+      "rate_type": "ECB daily reference rate (non-executable)",
+      "observed": {
+        "pair": "EUR/USD",
+        "base_currency": "EUR",
+        "target_currency": "USD",
+        "convention": "1 EUR in USD",
+        "requested_start_date": "2026-01-01",
+        "requested_end_date": "2026-01-12",
+        "actual_start_date": "2026-01-02",
+        "actual_end_date": "2026-01-12",
+        "observations_count": 7,
+        "first_rate": 1.081,
+        "latest_rate": 1.092,
+        "mean_rate": 1.0865714285714287,
+        "min_rate": 1.079,
+        "min_date": "2026-01-05",
+        "max_rate": 1.092,
+        "max_date": "2026-01-12",
+        "period_change": 0.011,
+        "period_pct_change": 1.0175763182238668,
+        "trend_direction": "Upward",
+        "daily_volatility_pct": 0.3412,
+        "return_observations_count": 6,
+        "include_series": false,
+        "series": []
+      },
+      "model_generated": null,
+      "limitations": [
+        "Rates reflect European Central Bank (ECB) daily reference rates published around 16:00 CET on ESCB working days, not live bid/ask or executable trading quotes.",
+        "Weekends and ECB bank holidays contain no rate observations and are never interpolated or fabricated.",
+        "Historical statistics and daily log-return volatility (sample std dev, ddof=1) reflect observed ECB trading days only."
+      ]
+    },
+    "compare_summary": {
+      "ok": true,
+      "schema_version": "1.0",
+      "command": "compare",
+      "data_source": "Frankfurter API (ECB daily reference rates)",
+      "rate_type": "ECB daily reference rate (non-executable)",
+      "observed": {
+        "mode": "summary",
+        "requested_start_date": "2026-01-01",
+        "requested_end_date": "2026-01-12",
+        "requested_pairs": [
+          "EUR/USD",
+          "USD/INR"
+        ],
+        "pair_summaries": [
+          {
+            "pair": "EUR/USD",
+            "convention": "1 EUR in USD",
+            "start_rate": 1.081,
+            "latest_rate": 1.092,
+            "previous_rate": 1.089,
+            "latest_change": 0.003,
+            "latest_pct_change": 0.27548209366391185,
+            "period_pct_change": 1.02,
+            "daily_volatility_pct": 0.341,
+            "observations_count": 7,
+            "actual_start_date": "2026-01-02",
+            "last_date": "2026-01-12"
+          }
+        ],
+        "normalized_comparison": {
+          "EUR/USD": {
+            "base_index": 100.0,
+            "first_date": "2026-01-02",
+            "latest_date": "2026-01-12",
+            "latest_index": 101.01757631822387,
+            "min_index": 99.8149861239593,
+            "max_index": 101.01757631822387,
+            "points": [
+              {
+                "date": "2026-01-02",
+                "raw_rate": 1.081,
+                "indexed_rate": 100.0,
+                "pct_change": 0.0
+              },
+              {
+                "date": "2026-01-12",
+                "raw_rate": 1.092,
+                "indexed_rate": 101.01757631822387,
+                "pct_change": 1.0175763182238668
+              }
+            ]
+          }
+        },
+        "latest_reference_rates": [
+          {
+            "pair": "EUR/USD",
+            "base_currency": "EUR",
+            "target_currency": "USD",
+            "convention": "1 EUR in USD",
+            "latest_rate": 1.092,
+            "previous_rate": 1.089,
+            "absolute_change": 0.003,
+            "pct_change": 0.27548209366391185,
+            "observation_date": "2026-01-12",
+            "previous_observation_date": "2026-01-09"
+          }
+        ],
+        "errors": {}
+      },
+      "model_generated": null,
+      "limitations": [
+        "Rates reflect European Central Bank (ECB) daily reference rates published around 16:00 CET on ESCB working days, not live bid/ask or executable trading quotes.",
+        "Weekends and ECB bank holidays contain no rate observations and are never interpolated or fabricated.",
+        "Normalized indices set each pair's first available observation in the requested window equal to 100.0."
+      ]
+    },
+    "forecast": {
+      "ok": true,
+      "schema_version": "1.0",
+      "command": "forecast",
+      "data_source": "Frankfurter API (ECB daily reference rates)",
+      "rate_type": "ECB daily reference rate (non-executable)",
+      "observed": {
+        "pair": "EUR/USD",
+        "base_currency": "EUR",
+        "target_currency": "USD",
+        "convention": "1 EUR in USD",
+        "requested_start_date": "2026-06-01",
+        "requested_end_date": "2026-11-27",
+        "last_observation_date": "2026-11-27",
+        "last_observed_rate": 1.0957,
+        "historical_observations_count": 128
+      },
+      "model_generated": {
+        "production_default_model": "PersistenceForecaster",
+        "selected_model": "PersistenceForecaster",
+        "benchmark_best_model": "PersistenceForecaster",
+        "experimental_override_active": false,
+        "forecast_horizon": 1,
+        "target_date": null,
+        "forecast_rate": 1.0957,
+        "predicted_change": 0.0,
+        "predicted_pct_change": 0.0,
+        "walk_forward_mae": 0.00312,
+        "walk_forward_rmse": 0.00421,
+        "validation_folds_count": 118,
+        "min_train_size": 10,
+        "forecast_steps": [
+          {
+            "step": 1,
+            "label": "Next Obs +1",
+            "target_date": null,
+            "predicted_rate": 1.0957,
+            "delta_from_last": 0.0,
+            "pct_from_last": 0.0,
+            "model_name": "PersistenceForecaster"
+          }
+        ],
+        "model_comparison": [
+          {
+            "model_name": "PersistenceForecaster",
+            "mae": 0.00312,
+            "rmse": 0.00421,
+            "folds_count": 118
+          },
+          {
+            "model_name": "RidgeRegressionForecaster",
+            "mae": 0.00321,
+            "rmse": 0.00431,
+            "folds_count": 118
+          }
+        ],
+        "strategy_note": null,
+        "warning_message": null
+      },
+      "limitations": [
+        "Rates reflect European Central Bank (ECB) daily reference rates published around 16:00 CET on ESCB working days, not live bid/ask or executable trading quotes.",
+        "Weekends and ECB bank holidays contain no rate observations and are never interpolated or fabricated.",
+        "Future ECB publication dates are unknown due to holidays/non-trading calendars; target_date is preserved as null rather than fabricated.",
+        "Walk-forward MAE and RMSE compare candidate models over historical folds and are not an independent unbiased prediction confidence interval.",
+        "PersistenceForecaster remains the production default per Phase 2G-2K out-of-sample evidence unless --experimental-best is explicitly supplied."
+      ]
+    },
+    "research": {
+      "ok": true,
+      "schema_version": "1.0",
+      "command": "research",
+      "data_source": "Saved Phase 2G/2I/2K evaluation artifacts (origin: Frankfurter ECB daily reference rates)",
+      "rate_type": "ECB daily reference rate (non-executable)",
+      "observed": {
+        "requested_phase": "2g",
+        "pair_filter": "EUR/USD",
+        "production_default_model": "PersistenceForecaster",
+        "production_default_rationale": "PersistenceForecaster remains the production default across Phases 2G, 2I, and 2K: (1) Phase 2G walk-forward OLS/Ridge trailed Persistence by 1.45%-4.38% MAE; (2) Phase 2I untouched test showed USD/INR validation selection overfit (-3.12% MAE) and GBP/USD RMSE gains were negligible (+0.0005%); (3) Phase 2K evaluated 23 log-return, shrinkage, and G10 cross-pair models and 0/3 pairs met the pre-committed >=2.0% MAE and >=0.5% RMSE (p < 0.05) threshold.",
+        "phases": [
+          {
+            "experiment_phase": "phase_2g",
+            "methodology": "Expanding-window walk-forward validation across 999 ECB daily observations (989 folds, levels).",
+            "candidate_models": [
+              "PersistenceForecaster",
+              "MeanForecaster",
+              "LinearRegressionForecaster",
+              "RidgeRegressionForecaster"
+            ],
+            "records_count": 4,
+            "records": [
+              {
+                "currency_pair": "EUR/USD",
+                "model_name": "PersistenceForecaster",
+                "number_of_folds": 989,
+                "evaluation_metrics": {
+                  "mae": 0.00344722,
+                  "rmse": 0.00473017
+                },
+                "improvement_relative_to_persistence": {
+                  "mae_improvement_pct": 0.0,
+                  "rmse_improvement_pct": 0.0
+                }
+              },
+              {
+                "currency_pair": "EUR/USD",
+                "model_name": "MeanForecaster",
+                "number_of_folds": 989,
+                "evaluation_metrics": {
+                  "mae": 0.03319237,
+                  "rmse": 0.04274637
+                },
+                "improvement_relative_to_persistence": {
+                  "mae_improvement_pct": -862.873676,
+                  "rmse_improvement_pct": -803.697114
+                }
+              },
+              {
+                "currency_pair": "EUR/USD",
+                "model_name": "LinearRegressionForecaster",
+                "number_of_folds": 989,
+                "evaluation_metrics": {
+                  "mae": 0.00355587,
+                  "rmse": 0.00494301
+                },
+                "improvement_relative_to_persistence": {
+                  "mae_improvement_pct": -3.151917,
+                  "rmse_improvement_pct": -4.499634
+                }
+              },
+              {
+                "currency_pair": "EUR/USD",
+                "model_name": "RidgeRegressionForecaster",
+                "number_of_folds": 989,
+                "evaluation_metrics": {
+                  "mae": 0.00349716,
+                  "rmse": 0.00484016
+                },
+                "improvement_relative_to_persistence": {
+                  "mae_improvement_pct": -1.448859,
+                  "rmse_improvement_pct": -2.325354
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "model_generated": null,
+      "limitations": [
+        "Rates reflect European Central Bank (ECB) daily reference rates published around 16:00 CET on ESCB working days, not live bid/ask or executable trading quotes.",
+        "Weekends and ECB bank holidays contain no rate observations and are never interpolated or fabricated.",
+        "Research figures are read strictly from frozen empirical evaluation CSVs and reflect historical windows (2023-01-02 to 2026-11-27)."
+      ]
+    },
+    "error": {
+      "ok": false,
+      "schema_version": "1.0",
+      "command": "forecast",
+      "data_source": "Frankfurter API (ECB daily reference rates)",
+      "rate_type": "ECB daily reference rate (non-executable)",
+      "error": {
+        "code": "INSUFFICIENT_DATA",
+        "type": "InsufficientObservationsError",
+        "message": "At least 14 historical observations are required for walk-forward evaluation; got 8.",
+        "exit_code": 4
+      },
+      "observed": null,
+      "model_generated": null,
+      "limitations": [
+        "No partial, interpolated, or fabricated financial values are returned when an error occurs."
+      ]
+    }
+  }
+}

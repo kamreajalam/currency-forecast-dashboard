@@ -1,0 +1,9 @@
+# Currency Intelligence Agent Skill - Headless CLI Dependencies
+# Matches the compatible version bounds pinned in the repository root requirements.txt.
+# Requires Python >=3.11 and access to `src.core.intelligence` (either via editable
+# install from the repository root with `pip install --no-deps -e .` or running from repo root).
+# Streamlit, pandas, and matplotlib are intentionally omitted for headless CLI execution.
+
+requests>=2.31.0,<=2.32.4
+numpy>=1.26.0,<=2.2.6
+scikit-learn>=1.4.0,<=1.9.0
