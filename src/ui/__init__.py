@@ -1,1 +1,53 @@
-"""Streamlit user interface components and layouts."""
+"""Streamlit user interface components, analytics services, and chart builders."""
+
+from src.ui.charts import (
+    build_comparison_table_rows,
+    build_forecast_chart_rows,
+    build_forecast_vega_spec,
+    build_historical_chart_rows,
+    build_historical_table_rows,
+    build_historical_vega_spec,
+    build_mae_bar_vega_spec,
+)
+from src.ui.dashboard_service import (
+    DEFAULT_FORECAST_WINDOW_DAYS,
+    DEFAULT_HISTORY_WINDOW_DAYS,
+    DEFAULT_OVERVIEW_LOOKBACK_DAYS,
+    ECB_DATA_SOURCE_LABEL,
+    MAX_UI_FORECAST_HORIZON,
+    CurrencyCatalog,
+    CurrencyDashboardService,
+    ForecastDashboardBundle,
+    ForecastStepPoint,
+    HistoricalAnalysisResult,
+    HistoricalSummaryStats,
+    PairOverviewSnapshot,
+    ResearchExperimentBenchmarks,
+    compute_historical_summary,
+    load_research_benchmarks,
+)
+
+__all__ = [
+    "DEFAULT_FORECAST_WINDOW_DAYS",
+    "DEFAULT_HISTORY_WINDOW_DAYS",
+    "DEFAULT_OVERVIEW_LOOKBACK_DAYS",
+    "ECB_DATA_SOURCE_LABEL",
+    "MAX_UI_FORECAST_HORIZON",
+    "CurrencyCatalog",
+    "CurrencyDashboardService",
+    "ForecastDashboardBundle",
+    "ForecastStepPoint",
+    "HistoricalAnalysisResult",
+    "HistoricalSummaryStats",
+    "PairOverviewSnapshot",
+    "ResearchExperimentBenchmarks",
+    "build_comparison_table_rows",
+    "build_forecast_chart_rows",
+    "build_forecast_vega_spec",
+    "build_historical_chart_rows",
+    "build_historical_table_rows",
+    "build_historical_vega_spec",
+    "build_mae_bar_vega_spec",
+    "compute_historical_summary",
+    "load_research_benchmarks",
+]
