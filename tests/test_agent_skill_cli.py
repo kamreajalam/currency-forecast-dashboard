@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import shutil
 import subprocess
 import sys
 from datetime import date, timedelta
@@ -555,3 +556,78 @@ def test_cli_subprocess_help_and_headless_research_from_repo_root() -> None:
         check=False,
     )
     assert headless_proc.returncode == 0, f"STDERR:\n{headless_proc.stderr}"
+
+
+def test_currency_cli_backward_compatibility_exports() -> None:
+    """Compatibility attributes and handlers resolve identically after modular split."""
+    scripts_dir = str(CLI_PATH.parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+
+    cli_common = importlib.import_module("cli_common")
+    cli_market = importlib.import_module("cli_market_handlers")
+    cli_forecast = importlib.import_module("cli_forecast_research")
+
+    assert currency_cli.SCHEMA_VERSION == cli_common.SCHEMA_VERSION
+    assert currency_cli.EXIT_SUCCESS == cli_common.EXIT_SUCCESS
+    assert currency_cli.EXIT_INVALID_ARGUMENT == cli_common.EXIT_INVALID_ARGUMENT
+    assert currency_cli.CliArgumentError is cli_common.CliArgumentError
+    assert currency_cli._JsonArgumentParser is cli_common._JsonArgumentParser
+    assert currency_cli._bootstrap_project_root is cli_common._bootstrap_project_root
+    assert currency_cli._classify_exception is cli_common._classify_exception
+    assert currency_cli._handle_convert is cli_market._handle_convert
+    assert currency_cli._handle_history is cli_market._handle_history
+    assert currency_cli._handle_compare is cli_market._handle_compare
+    assert currency_cli._handle_forecast is cli_forecast._handle_forecast
+    assert currency_cli._handle_research is cli_forecast._handle_research
+    assert "build_parser" in dir(currency_cli)
+
+    with pytest.raises(AttributeError):
+        _ = currency_cli.nonexistent_cli_attribute
+
+
+def test_bundle_backend_bootstrap_and_standalone_execution(tmp_path: Path) -> None:
+    """Bootstrap prioritizes `scripts/_backend/src/` and runs standalone outside repo root."""
+    outer_repo = tmp_path / "outer_repo"
+    (outer_repo / "src" / "core").mkdir(parents=True)
+    (outer_repo / "src" / "core" / "intelligence.py").write_text("# outer sentinel\n", encoding="utf-8")
+
+    bundle_dir = outer_repo / "extracted_skill"
+    scripts_dir = bundle_dir / "scripts"
+    scripts_dir.mkdir(parents=True)
+    for py_name in ("currency_cli.py", "cli_common.py", "cli_market_handlers.py", "cli_forecast_research.py"):
+        shutil.copy2(CLI_PATH.parent / py_name, scripts_dir / py_name)
+
+    backend_dir = scripts_dir / "_backend"
+    for pkg in ("api", "core", "ml"):
+        shutil.copytree(REPO_ROOT / "src" / pkg, backend_dir / "src" / pkg)
+    (backend_dir / "src" / "__init__.py").write_text('"""Bundled src."""\n', encoding="utf-8")
+    (backend_dir / "experiments").mkdir(parents=True)
+    for csv_name in (
+        "phase_2g_model_comparison.csv",
+        "phase_2i_model_comparison.csv",
+        "phase_2k_model_comparison.csv",
+    ):
+        shutil.copy2(REPO_ROOT / "experiments" / csv_name, backend_dir / "experiments" / csv_name)
+
+    cli_common = importlib.import_module("cli_common")
+    resolved_bundle = cli_common._resolve_backend_root(scripts_dir=scripts_dir)
+    assert resolved_bundle == backend_dir.resolve()
+
+    repo_only_scripts = outer_repo / "repo_nested" / "scripts"
+    repo_only_scripts.mkdir(parents=True)
+    assert cli_common._resolve_backend_root(scripts_dir=repo_only_scripts) == outer_repo.resolve()
+
+    proc = subprocess.run(
+        [sys.executable, "scripts/currency_cli.py", "research", "--phase", "2k", "--pair", "GBP/USD"],
+        cwd=bundle_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout}"
+    data = json.loads(proc.stdout)
+    assert data["ok"] is True
+    assert data["command"] == "research"
+    assert data["model_generated"] is None
+    assert data["observed"]["phases"][0]["experiment_phase"] == "phase_2k"
