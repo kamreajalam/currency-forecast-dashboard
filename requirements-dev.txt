@@ -1,0 +1,5 @@
+# Currency Intelligence Agent - Development & Testing Dependencies
+-r requirements.txt
+
+pytest>=8.0.0
+ruff>=0.4.0
