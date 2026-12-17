@@ -43,7 +43,7 @@ This repository addresses every one of these gaps with strict separation of conc
 - **Multi-Pair Comparison & Watchlist:** Cross-pair Base=100 relative performance series and 14-day latest-vs-previous reference snapshots resilient to single-pair API failures.
 - **Walk-Forward Validation Engine:** Expanding-window validation (`min_train_size=10`, deep-copied per-fold estimators, fold-local `StandardScaler`) across `PersistenceForecaster`, `MeanForecaster`, `LinearRegressionForecaster`, and `RidgeRegressionForecaster` (`alpha=1.0`).
 - **Evidence-Driven Model Selection:** Retains **`PersistenceForecaster`** as the production default based on Phase 2G, 2I, and 2K out-of-sample evidence, requiring explicit opt-in (`--experimental-best` / dashboard toggle) to surface experimental winners, with `target_date=None` whenever future ECB publication calendars are unknown.
-- **Headless AI Agent Skill & Standalone ZIP:** `agentskills.io`-compliant skill definition paired with a deterministic build script generating a ~78.6 KiB self-contained bundle tested offline outside the repository.
+- **Headless AI Agent Skill & Standalone ZIP:** `agentskills.io`-compliant skill definition paired with a deterministic build script generating a ~78.9 KiB self-contained bundle tested offline outside the repository.
 
 ---
 
@@ -389,12 +389,14 @@ Every script under `scripts/` passes automated AST security verification ([`test
 python agent-skill/currency-intelligence-agent/scripts/build_skill_bundle.py
 ```
 
-Generates gitignored `dist/currency-intelligence-agent-1.0.0.zip` (`29` entries, `271,266` bytes uncompressed, `80,535` bytes compressed, deterministic `SHA-256`) containing:
+Generates gitignored `dist/currency-intelligence-agent-1.0.0.zip` (`29` entries, `272,724` bytes uncompressed, `80,826` bytes compressed, deterministic `SHA-256: f3326e23a2b714abf91a51da2afa8c741fde41fe7932c049431a6e4f1d9a8da7`) containing:
 
 - `LICENSE` (copied from repository root MIT License), `SKILL.md`, `requirements.txt`, `assets/`, `references/`
 - Four modular CLI scripts (`currency_cli.py`, `cli_common.py`, `cli_market_handlers.py`, `cli_forecast_research.py`, each `<= 14 KB`)
 - `scripts/_backend/src/` (`api/`, `core/`, `ml/` — `16` pure-source Python files; `src/ui/` and `app.py` excluded)
 - `scripts/_backend/experiments/` (strictly the three runtime CSVs: `phase_2g`, `phase_2i`, `phase_2k`; markdown/JSON dumps excluded)
+
+*Deliverable versioning note:* [`pyproject.toml`](pyproject.toml) tracks the Python repository/dashboard project at version `0.1.0`, whereas [`SKILL.md`](agent-skill/currency-intelligence-agent/SKILL.md) versions the standalone Agent Skill bundle deliverable (`currency-intelligence-agent-1.0.0.zip`) independently at `1.0.0`.
 
 ### Post-Extraction Execution (Outside Original Repository)
 
@@ -434,7 +436,6 @@ python -m ruff check src tests app.py agent-skill/currency-intelligence-agent/sc
 
 ## Roadmap
 
-- Capture genuine high-DPI dark terminal screenshots across all four dashboard workspaces and add a visual preview gallery.
 - Optionally separate UI dependencies (`streamlit`, `pandas`, `matplotlib`) into `[project.optional-dependencies]` in `pyproject.toml` if standalone `pip install` distribution of core Python libraries is published to PyPI.
 - Submit the standalone bundle (`dist/currency-intelligence-agent-<version>.zip`) through Agensi marketplace publishing review once creator-portal metadata is finalized.
 - Explore licensed, vintage-clean public central-bank macroeconomic indicators (e.g., ECB/BIS SDMX series with strict release-lag alignment) under controlled experimental phases.
