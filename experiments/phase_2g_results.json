@@ -1,0 +1,353 @@
+{
+  "experiment": "Phase 2G: Real-World Forecasting Experiment",
+  "execution_timestamp_utc": "2026-11-27T19:06:10.530864+00:00",
+  "execution_timestamp_local": "2026-11-28T00:36:10.530866+05:30",
+  "environment": {
+    "python_version": "3.13.1",
+    "python_full_version": "3.13.1 (tags/v3.13.1:0671451, Dec  3 2024, 19:06:28) [MSC v.1942 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "dependencies": {
+      "requests": "2.32.4",
+      "numpy": "2.2.6",
+      "pandas": "2.3.1",
+      "scikit-learn": "1.9.0",
+      "matplotlib": "3.10.7",
+      "streamlit": "1.62.0",
+      "pytest": "9.1.1",
+      "ruff": "0.16.9"
+    }
+  },
+  "data_source": {
+    "provider": "Frankfurter API (European Central Bank daily reference rates)",
+    "base_url": "https://api.frankfurter.dev/v1",
+    "timeout_seconds": 10.0,
+    "max_retries": 3,
+    "backoff_factor": 0.5
+  },
+  "walk_forward_configuration": {
+    "method": "Expanding-window chronological walk-forward validation",
+    "min_train_size": 10,
+    "step_size": 1,
+    "horizon": 1,
+    "lookback": 3,
+    "feature_names": [
+      "lag_1",
+      "lag_2",
+      "lag_3",
+      "rolling_mean_3",
+      "rolling_std_3",
+      "rate_change",
+      "rate_pct_change"
+    ],
+    "feature_scaling": "StandardScaler fitted strictly on training window per fold",
+    "selection_rule": "Primary: lowest walk-forward MAE; Secondary: lowest walk-forward RMSE; Tertiary: deterministic evaluation order"
+  },
+  "model_configurations": [
+    {
+      "name": "PersistenceForecaster",
+      "type": "Baseline",
+      "description": "Naive persistence / random walk carrying forward last observed training rate",
+      "hyperparameters": {}
+    },
+    {
+      "name": "MeanForecaster",
+      "type": "Baseline",
+      "description": "Expanding historical arithmetic sample mean of training rates",
+      "hyperparameters": {}
+    },
+    {
+      "name": "LinearRegressionForecaster",
+      "type": "Supervised Regression (scikit-learn LinearRegression)",
+      "description": "Ordinary Least Squares with StandardScaler and 7 lookback=3 features",
+      "hyperparameters": {
+        "fit_intercept": true,
+        "lookback": 3
+      }
+    },
+    {
+      "name": "RidgeRegressionForecaster",
+      "type": "Supervised Regression (scikit-learn Ridge)",
+      "description": "L2-regularized linear regression with StandardScaler and 7 lookback=3 features",
+      "hyperparameters": {
+        "alpha": 1.0,
+        "fit_intercept": true,
+        "lookback": 3
+      }
+    }
+  ],
+  "primary_requested_run": {
+    "requested_start_date": "2023-01-01",
+    "requested_end_date": "2026-11-27",
+    "status": "FAILED_ON_CLIENT_DATE_BOUNDARY",
+    "failure_root_cause": "2023-01-01 was a Sunday (non-trading day). Frankfurter API shifts weekend start_date backwards to the preceding ECB business day (2022-12-30) and returns '2022-12-30' inside 'rates'. Unmodified FrankfurterClient (src/api/frankfurter.py:239-242) and HistoricalRateService (src/core/history.py:155-159) strictly reject any returned date < start_date.",
+    "pairs_results": [],
+    "failures": [
+      {
+        "currency_pair": "EUR/USD",
+        "source_currency": "EUR",
+        "target_currency": "USD",
+        "requested_start_date": "2023-01-01",
+        "requested_end_date": "2026-11-27",
+        "error_type": "FrankfurterResponseError",
+        "error_message": "Historical response contains date '2022-12-30' outside the requested range [2023-01-01..2026-11-27].",
+        "elapsed_seconds": 0.8079
+      },
+      {
+        "currency_pair": "USD/INR",
+        "source_currency": "USD",
+        "target_currency": "INR",
+        "requested_start_date": "2023-01-01",
+        "requested_end_date": "2026-11-27",
+        "error_type": "FrankfurterResponseError",
+        "error_message": "Historical response contains date '2022-12-30' outside the requested range [2023-01-01..2026-11-27].",
+        "elapsed_seconds": 0.7527
+      },
+      {
+        "currency_pair": "GBP/USD",
+        "source_currency": "GBP",
+        "target_currency": "USD",
+        "requested_start_date": "2023-01-01",
+        "requested_end_date": "2026-11-27",
+        "error_type": "FrankfurterResponseError",
+        "error_message": "Historical response contains date '2022-12-30' outside the requested range [2023-01-01..2026-11-27].",
+        "elapsed_seconds": 0.7386
+      }
+    ]
+  },
+  "diagnostic_first_business_day_run": {
+    "requested_start_date": "2023-01-02",
+    "requested_end_date": "2026-11-27",
+    "note": "Executed with unmodified ForecastingService starting from 2023-01-02 (Monday, first ECB publication day of 2023) to obtain authentic out-of-sample walk-forward comparisons without modifying src/ or tests/.",
+    "pairs_results": [
+      {
+        "currency_pair": "EUR/USD",
+        "source_currency": "EUR",
+        "target_currency": "USD",
+        "elapsed_seconds": 5.583,
+        "data_retrieval": {
+          "requested_start_date": "2023-01-02",
+          "requested_end_date": "2026-11-27",
+          "actual_first_observation_date": "2023-01-02",
+          "actual_last_observation_date": "2026-11-27",
+          "first_observed_rate": 1.0683,
+          "last_observed_rate": 1.0957,
+          "historical_observations_count": 999
+        },
+        "validation_window": {
+          "validation_folds_count": 989,
+          "first_fold_train_start": "2023-01-02",
+          "first_fold_train_end": "2023-01-13",
+          "first_fold_target_date": "2023-01-16",
+          "last_fold_train_start": "2023-01-02",
+          "last_fold_train_end": "2026-11-26",
+          "last_fold_target_date": "2026-11-27"
+        },
+        "model_comparison": [
+          {
+            "model_name": "PersistenceForecaster",
+            "mae": 0.0034472194135490427,
+            "rmse": 0.004730165870322994,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": 0.0,
+            "rmse_improvement_vs_persistence_pct": 0.0,
+            "is_selected": true
+          },
+          {
+            "model_name": "MeanForecaster",
+            "mae": 0.03319236829687025,
+            "rmse": 0.042746372476453263,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -862.8736762855908,
+            "rmse_improvement_vs_persistence_pct": -803.6971144002266,
+            "is_selected": false
+          },
+          {
+            "model_name": "LinearRegressionForecaster",
+            "mae": 0.003555872916784248,
+            "rmse": 0.004943006013670943,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -3.151917246930986,
+            "rmse_improvement_vs_persistence_pct": -4.4996338222155225,
+            "is_selected": false
+          },
+          {
+            "model_name": "RidgeRegressionForecaster",
+            "mae": 0.003497164769592658,
+            "rmse": 0.0048401589822374014,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -1.4488592123642792,
+            "rmse_improvement_vs_persistence_pct": -2.3253542249861257,
+            "is_selected": false
+          }
+        ],
+        "forecast_summary": {
+          "selected_model_name": "PersistenceForecaster",
+          "walk_forward_mae": 0.0034472194135490427,
+          "walk_forward_rmse": 0.004730165870322994,
+          "last_observation_date": "2026-11-27",
+          "last_observed_rate": 1.0957,
+          "forecast_rate": 1.0957,
+          "predicted_change": 0.0,
+          "predicted_pct_change": 0.0,
+          "forecast_horizon": 1,
+          "target_date": null,
+          "target_date_status": "unknown (next available ECB observation)",
+          "warning_message": null
+        }
+      },
+      {
+        "currency_pair": "USD/INR",
+        "source_currency": "USD",
+        "target_currency": "INR",
+        "elapsed_seconds": 5.4872,
+        "data_retrieval": {
+          "requested_start_date": "2023-01-02",
+          "requested_end_date": "2026-11-27",
+          "actual_first_observation_date": "2023-01-02",
+          "actual_last_observation_date": "2026-11-27",
+          "first_observed_rate": 82.78,
+          "last_observed_rate": 93.0,
+          "historical_observations_count": 999
+        },
+        "validation_window": {
+          "validation_folds_count": 989,
+          "first_fold_train_start": "2023-01-02",
+          "first_fold_train_end": "2023-01-13",
+          "first_fold_target_date": "2023-01-16",
+          "last_fold_train_start": "2023-01-02",
+          "last_fold_train_end": "2026-11-26",
+          "last_fold_target_date": "2026-11-27"
+        },
+        "model_comparison": [
+          {
+            "model_name": "PersistenceForecaster",
+            "mae": 0.14286147623862488,
+            "rmse": 0.21719114141930668,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": 0.0,
+            "rmse_improvement_vs_persistence_pct": 0.0,
+            "is_selected": true
+          },
+          {
+            "model_name": "MeanForecaster",
+            "mae": 3.219252528812817,
+            "rmse": 4.604190622549561,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -2153.4084160208618,
+            "rmse_improvement_vs_persistence_pct": -2019.879564360668,
+            "is_selected": false
+          },
+          {
+            "model_name": "LinearRegressionForecaster",
+            "mae": 0.14911655559713086,
+            "rmse": 0.22606662524996712,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -4.378422737322108,
+            "rmse_improvement_vs_persistence_pct": -4.086485191182609,
+            "is_selected": false
+          },
+          {
+            "model_name": "RidgeRegressionForecaster",
+            "mae": 0.14714652766125438,
+            "rmse": 0.22217152425632922,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -2.99944501166436,
+            "rmse_improvement_vs_persistence_pct": -2.2930874641003296,
+            "is_selected": false
+          }
+        ],
+        "forecast_summary": {
+          "selected_model_name": "PersistenceForecaster",
+          "walk_forward_mae": 0.14286147623862488,
+          "walk_forward_rmse": 0.21719114141930668,
+          "last_observation_date": "2026-11-27",
+          "last_observed_rate": 93.0,
+          "forecast_rate": 93.0,
+          "predicted_change": 0.0,
+          "predicted_pct_change": 0.0,
+          "forecast_horizon": 1,
+          "target_date": null,
+          "target_date_status": "unknown (next available ECB observation)",
+          "warning_message": null
+        }
+      },
+      {
+        "currency_pair": "GBP/USD",
+        "source_currency": "GBP",
+        "target_currency": "USD",
+        "elapsed_seconds": 5.5624,
+        "data_retrieval": {
+          "requested_start_date": "2023-01-02",
+          "requested_end_date": "2026-11-27",
+          "actual_first_observation_date": "2023-01-02",
+          "actual_last_observation_date": "2026-11-27",
+          "first_observed_rate": 1.2053,
+          "last_observed_rate": 1.3122,
+          "historical_observations_count": 999
+        },
+        "validation_window": {
+          "validation_folds_count": 989,
+          "first_fold_train_start": "2023-01-02",
+          "first_fold_train_end": "2023-01-13",
+          "first_fold_target_date": "2023-01-16",
+          "last_fold_train_start": "2023-01-02",
+          "last_fold_train_end": "2026-11-26",
+          "last_fold_target_date": "2026-11-27"
+        },
+        "model_comparison": [
+          {
+            "model_name": "PersistenceForecaster",
+            "mae": 0.004247724974721947,
+            "rmse": 0.005703870220332366,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": 0.0,
+            "rmse_improvement_vs_persistence_pct": 0.0,
+            "is_selected": true
+          },
+          {
+            "model_name": "MeanForecaster",
+            "mae": 0.03974273158336065,
+            "rmse": 0.046555626185503615,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -835.623935633031,
+            "rmse_improvement_vs_persistence_pct": -716.2111756952074,
+            "is_selected": false
+          },
+          {
+            "model_name": "LinearRegressionForecaster",
+            "mae": 0.004407171824988092,
+            "rmse": 0.006112349510761559,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -3.753699950326532,
+            "rmse_improvement_vs_persistence_pct": -7.16144082263834,
+            "is_selected": false
+          },
+          {
+            "model_name": "RidgeRegressionForecaster",
+            "mae": 0.004359144766370629,
+            "rmse": 0.0058818862793035736,
+            "validation_folds_count": 989,
+            "mae_improvement_vs_persistence_pct": -2.623046273281278,
+            "rmse_improvement_vs_persistence_pct": -3.1209696591034057,
+            "is_selected": false
+          }
+        ],
+        "forecast_summary": {
+          "selected_model_name": "PersistenceForecaster",
+          "walk_forward_mae": 0.004247724974721947,
+          "walk_forward_rmse": 0.005703870220332366,
+          "last_observation_date": "2026-11-27",
+          "last_observed_rate": 1.3122,
+          "forecast_rate": 1.3122,
+          "predicted_change": 0.0,
+          "predicted_pct_change": 0.0,
+          "forecast_horizon": 1,
+          "target_date": null,
+          "target_date_status": "unknown (next available ECB observation)",
+          "warning_message": null
+        }
+      }
+    ],
+    "failures": []
+  }
+}
