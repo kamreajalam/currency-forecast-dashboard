@@ -1,9 +1,11 @@
-"""Offline unit and integration tests for UI data services, charts, and Streamlit app."""
+"""Offline unit and integration tests for UI data services, theme, charts, and Streamlit app."""
 
 from __future__ import annotations
 
+import tomllib
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,18 +27,30 @@ from src.core.history import (
 )
 from src.ui import (
     CurrencyDashboardService,
+    build_actual_vs_predicted_rows,
+    build_actual_vs_predicted_vega_spec,
     build_comparison_table_rows,
+    build_currency_insights,
     build_forecast_chart_rows,
     build_forecast_vega_spec,
     build_historical_chart_rows,
     build_historical_table_rows,
     build_historical_vega_spec,
     build_mae_bar_vega_spec,
+    build_multi_pair_chart_rows,
+    build_multi_pair_vega_spec,
+    build_watchlist_table_rows,
     compute_historical_summary,
+    format_rate,
+    format_signed_rate,
+    get_terminal_css,
     load_research_benchmarks,
+    render_badge_html,
 )
 
-APP_PATH: Path = Path(__file__).resolve().parents[1] / "app.py"
+REPO_ROOT: Path = Path(__file__).resolve().parents[1]
+APP_PATH: Path = REPO_ROOT / "app.py"
+STREAMLIT_CONFIG_PATH: Path = REPO_ROOT / ".streamlit" / "config.toml"
 
 
 def _make_series(
@@ -82,7 +96,27 @@ def _make_series(
 
 def _make_mock_service(series: HistoricalRateSeries | None = None) -> CurrencyDashboardService:
     """Build a CurrencyDashboardService wired exclusively with offline mocks."""
-    sample_series = series if series is not None else _make_series()
+    default_rates = (
+        series.rates
+        if series is not None
+        else (
+            0.9000,
+            0.9020,
+            0.9050,
+            0.9030,
+            0.9080,
+            0.9100,
+            0.9090,
+            0.9120,
+            0.9150,
+            0.9140,
+            0.9180,
+            0.9200,
+            0.9190,
+            0.9220,
+            0.9250,
+        )
+    )
     mock_client = MagicMock(spec=FrankfurterClient)
     mock_client.get_supported_currencies.return_value = {
         "AUD": "Australian Dollar",
@@ -92,11 +126,21 @@ def _make_mock_service(series: HistoricalRateSeries | None = None) -> CurrencyDa
         "USD": "United States Dollar",
     }
     mock_client.get_latest_rate.side_effect = (
-        lambda src, tgt: 1.0 if src == tgt else float(sample_series.rates[-1])
+        lambda src, tgt: 1.0 if src == tgt else float(default_rates[-1])
     )
 
+    def _dynamic_series(
+        source_currency: str,
+        target_currency: str,
+        start_date: Any,
+        end_date: Any,
+    ) -> HistoricalRateSeries:
+        if series is not None and source_currency == series.source_currency and target_currency == series.target_currency:
+            return series
+        return _make_series(source=source_currency, target=target_currency, rates=default_rates)
+
     mock_history = MagicMock(spec=HistoricalRateService)
-    mock_history.get_historical_series.return_value = sample_series
+    mock_history.get_historical_series.side_effect = _dynamic_series
 
     converter = CurrencyConverter(client=mock_client)
     forecasting_service = ForecastingService(history_service=mock_history)
@@ -193,9 +237,74 @@ def test_historical_analysis_summary_stats_and_same_currency_guard() -> None:
         compute_historical_summary(empty_series)
 
 
+def test_build_currency_insights_calculates_volatility_and_trend() -> None:
+    """AI insights strictly compute trend direction, volatility, and forecast attribution."""
+    series = _make_series(rates=(1.00, 1.02, 1.04, 1.03, 1.06, 1.08, 1.07, 1.10, 1.11, 1.12, 1.14, 1.15))
+    service = _make_mock_service(series=series)
+    analysis = service.get_historical_analysis("USD", "EUR", series.start_date, series.end_date)
+    bundle = service.generate_forecast("USD", "EUR", series.start_date, series.end_date)
+
+    insights = build_currency_insights(analysis, forecast_bundle=bundle)
+    assert insights.pair_label == "USD/EUR"
+    assert insights.trend_direction == "Upward"
+    assert insights.period_pct_change == pytest.approx(15.0)
+    assert insights.daily_volatility_pct > 0.0
+    assert insights.return_observations_count == len(series) - 1
+    assert insights.last_observation_date == series.dates[-1]
+    assert insights.active_model_name == bundle.forecast_result.selected_model_name
+    assert insights.forecast_next_rate == pytest.approx(bundle.forecast_result.forecast_rate)
+
+    obs_only = build_currency_insights(analysis, forecast_bundle=None)
+    assert obs_only.forecast_next_rate is None
+    assert "ready" in obs_only.model_status.lower()
+
+
+def test_watchlist_and_multi_pair_comparison_resilience() -> None:
+    """Watchlist and cross-pair comparison handle valid data and partial API errors safely."""
+    service = _make_mock_service()
+    items = service.get_watchlist(pairs=(("EUR", "USD"), ("USD", "INR"), ("GBP", "USD")))
+    assert len(items) == 3
+    rows = build_watchlist_table_rows(items)
+    assert len(rows) == 3
+    assert set(rows[0].keys()) == {
+        "Currency Pair",
+        "Latest Rate",
+        "Previous Rate",
+        "Absolute Change",
+        "Percentage Change (%)",
+        "Observation Date",
+    }
+
+    # Partial failure for one pair preserves other pairs
+    orig_side_effect = service._history_service.get_historical_series.side_effect
+
+    def _partial_fail(source_currency: str, target_currency: str, start_date: Any, end_date: Any) -> HistoricalRateSeries:
+        if source_currency == "USD" and target_currency == "INR":
+            raise FrankfurterConnectionError("INR feed unavailable")
+        assert orig_side_effect is not None
+        return orig_side_effect(source_currency, target_currency, start_date, end_date)
+
+    service._history_service.get_historical_series.side_effect = _partial_fail
+    partial_watch = service.get_watchlist(pairs=(("EUR", "USD"), ("USD", "INR")))
+    assert partial_watch[0].latest_rate is not None
+    assert partial_watch[1].error_message is not None
+
+    comp = service.get_multi_pair_comparison(
+        pairs=(("EUR", "USD"), ("USD", "INR"), ("GBP", "USD")),
+        start_date=date(2026, 1, 2),
+        end_date=date(2026, 1, 22),
+    )
+    assert len(comp.series_list) == 2
+    assert "USD/INR" in comp.errors
+
+    multi_rows = build_multi_pair_chart_rows(comp.series_list)
+    assert multi_rows[0]["indexed_rate"] == pytest.approx(100.0)
+    multi_spec = build_multi_pair_vega_spec()
+    assert "config" in multi_spec
+
+
 def test_generate_forecast_defaults_to_persistence_even_on_linear_trend() -> None:
     """Default forecasting retains PersistenceForecaster while benchmarking all 4 models."""
-    # Strong linear ramp favors regression models in walk-forward MAE
     trend_rates = tuple(1.0 + 0.01 * i for i in range(25))
     series = _make_series(rates=trend_rates)
     service = _make_mock_service(series=series)
@@ -269,7 +378,7 @@ def test_load_research_benchmarks_reads_real_or_missing_experiments(tmp_path: Pa
 
 
 def test_chart_and_table_builders_preserve_dates_and_avoid_fabrication() -> None:
-    """Chart and table helpers keep authentic dates and clear forecast labels."""
+    """Chart and table helpers keep authentic dates, actual-vs-predicted folds, and dark config."""
     series = _make_series()
     service = _make_mock_service(series=series)
     bundle = service.generate_forecast("USD", "EUR", series.start_date, series.end_date, horizon=2)
@@ -283,7 +392,8 @@ def test_chart_and_table_builders_preserve_dates_and_avoid_fabrication() -> None
     assert hist_table[-1]["Daily Change"] is None
 
     hist_spec = build_historical_vega_spec("USD/EUR", min_rate=0.90, max_rate=0.93)
-    assert hist_spec["title"] == "USD/EUR Historical ECB Reference Rates"
+    assert "USD/EUR" in hist_spec["title"]
+    assert hist_spec["config"]["background"] == "transparent"
 
     fc_rows = build_forecast_chart_rows(series, bundle.horizon_steps, tail_points=10)
     assert len(fc_rows) == 10 + 1 + 2
@@ -295,25 +405,43 @@ def test_chart_and_table_builders_preserve_dates_and_avoid_fabrication() -> None
     fc_spec = build_forecast_vega_spec("USD/EUR", "PersistenceForecaster", fc_rows)
     assert "PersistenceForecaster" in fc_spec["title"]
 
+    avp_rows = build_actual_vs_predicted_rows(bundle.candidate_comparison, "PersistenceForecaster")
+    assert len(avp_rows) == bundle.forecast_result.validation_folds_count * 2
+    avp_spec = build_actual_vs_predicted_vega_spec("USD/EUR", "PersistenceForecaster", avp_rows)
+    assert "Actual vs Predicted" in avp_spec["title"]
+
     comp_rows = build_comparison_table_rows(bundle.candidate_comparison, "PersistenceForecaster")
     assert len(comp_rows) == 4
     bar_spec = build_mae_bar_vega_spec("USD/EUR")
     assert "MAE" in bar_spec["title"]
 
 
+def test_theme_helpers_and_streamlit_config_valid() -> None:
+    """Theme styling helpers format numbers safely, escape HTML, and .streamlit config parses."""
+    assert format_rate(86.425) == "86.4250"
+    assert format_rate(0.0067123) == "0.006712"
+    assert format_signed_rate(-0.0042) == "-0.004200"
+    assert "&lt;script&gt;" in render_badge_html("<script>", tone="forecast")
+    css = get_terminal_css()
+    assert ".ci-topbar" in css
+    assert "#10B981" in css
+
+    config_data = tomllib.loads(STREAMLIT_CONFIG_PATH.read_text(encoding="utf-8"))
+    assert config_data["theme"]["base"] == "dark"
+
+
 def test_app_module_imports_cleanly() -> None:
     """Main Streamlit entrypoint module imports cleanly with defined section list."""
     assert dashboard_app.SECTIONS == (
         "Overview",
-        "Currency Converter",
-        "Historical Analysis",
-        "Forecasting",
-        "Model Performance",
+        "Market Analytics",
+        "Forecast Lab",
+        "Research Centre",
     )
 
 
 def test_streamlit_apptest_navigation_and_views_offline() -> None:
-    """End-to-end offline AppTest verifies all five dashboard sections without network access."""
+    """End-to-end offline AppTest verifies all four fintech workspaces without network access."""
     st.cache_data.clear()
     st.cache_resource.clear()
     mock_service = _make_mock_service()
@@ -322,44 +450,38 @@ def test_streamlit_apptest_navigation_and_views_offline() -> None:
         at = AppTest.from_file(APP_PATH)
         at.run(timeout=15)
         assert not at.exception
-        assert any(m.label == "Production Forecast Model" and m.value == "PersistenceForecaster" for m in at.metric)
+        assert any(m.label == "Production Forecast Default" and m.value == "PersistenceForecaster" for m in at.metric)
 
-        # Navigate to Currency Converter and exercise session-history save + swap
-        at.sidebar.radio(key="nav_section").set_value("Currency Converter").run(timeout=15)
-        assert not at.exception
-        assert any(m.label == "Converted Amount" for m in at.metric)
-        assert at.session_state["base_currency"] == "USD"
-        assert at.session_state["target_currency"] == "EUR"
-        at.button(key="converter_swap_btn").click().run(timeout=15)
+        # Test Overview quick preset EUR/USD and session logging
+        at.button(key="overview_preset_eurusd").click().run(timeout=15)
         assert not at.exception
         assert at.session_state["base_currency"] == "EUR"
         assert at.session_state["target_currency"] == "USD"
-        at.button(key="save_conversion_btn").click().run(timeout=15)
+        at.button(key="overview_log_conv_btn").click().run(timeout=15)
         assert not at.exception
         assert len(at.session_state["conversion_history"]) == 1
 
-        # Navigate to Historical Analysis and check same-currency info state
-        at.sidebar.radio(key="nav_section").set_value("Historical Analysis").run(timeout=15)
+        # Navigate to Market Analytics and exercise swap
+        at.radio(key="top_nav").set_value("Market Analytics").run(timeout=15)
         assert not at.exception
-        assert any(m.label == "Average Rate" for m in at.metric)
-        at.selectbox(key="history_target_inline").set_value("EUR").run(timeout=15)
+        assert any(m.label == "Daily Volatility" for m in at.metric)
+        at.button(key="market_swap_btn").click().run(timeout=15)
         assert not at.exception
-        assert len(at.info) >= 1
-        # Restore distinct pair via sidebar target selector
-        at.sidebar.selectbox(key="sidebar_target_select").set_value("USD").run(timeout=15)
-        assert not at.exception
+        assert at.session_state["base_currency"] == "USD"
+        assert at.session_state["target_currency"] == "EUR"
 
-        # Navigate to Forecasting with horizon=3
-        at.sidebar.radio(key="nav_section").set_value("Forecasting").run(timeout=15)
+        # Navigate to Forecast Lab with horizon=3
+        at.radio(key="top_nav").set_value("Forecast Lab").run(timeout=15)
         assert not at.exception
         assert any(m.label == "Active Forecast Model" and m.value == "PersistenceForecaster" for m in at.metric)
         at.slider(key="forecast_horizon_slider").set_value(3).run(timeout=15)
         assert not at.exception
+        assert any(m.label == "Forecast Horizon" and m.value == "3 ECB Step(s)" for m in at.metric)
 
-        # Navigate to Model Performance
-        at.sidebar.radio(key="nav_section").set_value("Model Performance").run(timeout=15)
+        # Navigate to Research Centre
+        at.radio(key="top_nav").set_value("Research Centre").run(timeout=15)
         assert not at.exception
-        assert any(m.label == "Baseline Model" and m.value == "PersistenceForecaster" for m in at.metric)
+        assert any(m.label == "Production Baseline" and m.value == "PersistenceForecaster" for m in at.metric)
 
     st.cache_data.clear()
     st.cache_resource.clear()

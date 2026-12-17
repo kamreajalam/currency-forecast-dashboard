@@ -7,6 +7,7 @@ services so presentation code stays thin and offline unit testing stays clean.
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -25,7 +26,11 @@ from src.core.forecasting import (
     fit_and_forecast_final_model,
     get_default_forecasting_models,
 )
-from src.core.history import HistoricalRateSeries, HistoricalRateService
+from src.core.history import (
+    HistoricalDataError,
+    HistoricalRateSeries,
+    HistoricalRateService,
+)
 from src.ml.dataset import TimeSeriesDataset, prepare_time_series_dataset
 from src.ml.models import MeanForecaster, PersistenceForecaster
 from src.ml.walk_forward import (
@@ -41,6 +46,20 @@ MAX_UI_FORECAST_HORIZON: int = 5
 EXPERIMENTS_DIR: Path = Path(__file__).resolve().parents[2] / "experiments"
 
 ECB_DATA_SOURCE_LABEL: str = "Frankfurter API (ECB daily reference rates)"
+
+DEFAULT_WATCHLIST_PAIRS: tuple[tuple[str, str], ...] = (
+    ("EUR", "USD"),
+    ("USD", "INR"),
+    ("GBP", "USD"),
+    ("EUR", "GBP"),
+    ("USD", "JPY"),
+)
+
+CORE_COMPARISON_PAIRS: tuple[tuple[str, str], ...] = (
+    ("EUR", "USD"),
+    ("USD", "INR"),
+    ("GBP", "USD"),
+)
 
 
 @dataclass(frozen=True)
@@ -474,3 +493,180 @@ class CurrencyDashboardService:
             candidate_comparison=comparison,
             strategy_note=strategy_note,
         )
+
+    def get_watchlist(
+        self,
+        pairs: tuple[tuple[str, str], ...] = DEFAULT_WATCHLIST_PAIRS,
+        reference_date: date | None = None,
+    ) -> tuple[WatchlistItem, ...]:
+        """Retrieve latest and previous ECB reference rates across multiple pairs."""
+        items: list[WatchlistItem] = []
+        for src, tgt in pairs:
+            pair_name = f"{src.strip().upper()}/{tgt.strip().upper()}"
+            try:
+                snap = self.get_pair_overview(src, tgt, reference_date=reference_date)
+                items.append(
+                    WatchlistItem(
+                        pair=f"{snap.source_currency}/{snap.target_currency}",
+                        source_currency=snap.source_currency,
+                        target_currency=snap.target_currency,
+                        latest_rate=snap.latest_rate,
+                        previous_rate=snap.previous_rate,
+                        absolute_change=snap.rate_change,
+                        pct_change=snap.rate_pct_change,
+                        observation_date=snap.last_observation_date,
+                    )
+                )
+            except (FrankfurterError, HistoricalDataError, ValueError) as exc:
+                items.append(
+                    WatchlistItem(
+                        pair=pair_name,
+                        source_currency=src.strip().upper(),
+                        target_currency=tgt.strip().upper(),
+                        latest_rate=None,
+                        previous_rate=None,
+                        absolute_change=None,
+                        pct_change=None,
+                        observation_date=None,
+                        error_message=str(exc),
+                    )
+                )
+        return tuple(items)
+
+    def get_multi_pair_comparison(
+        self,
+        pairs: tuple[tuple[str, str], ...] = CORE_COMPARISON_PAIRS,
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> MultiPairComparisonResult:
+        """Retrieve authentic historical series across multiple pairs for comparison."""
+        end_dt = end_date if end_date is not None else datetime.now(UTC).date()
+        start_dt = start_date if start_date is not None else end_dt - timedelta(days=DEFAULT_HISTORY_WINDOW_DAYS)
+
+        collected: list[HistoricalRateSeries] = []
+        errors: dict[str, str] = {}
+        for src, tgt in pairs:
+            pair_name = f"{src.strip().upper()}/{tgt.strip().upper()}"
+            if src.strip().upper() == tgt.strip().upper():
+                errors[pair_name] = "Skipped identical currency pair."
+                continue
+            try:
+                series = self._history_service.get_historical_series(
+                    source_currency=src,
+                    target_currency=tgt,
+                    start_date=start_dt,
+                    end_date=end_dt,
+                )
+                collected.append(series)
+            except (FrankfurterError, HistoricalDataError, ValueError) as exc:
+                errors[pair_name] = str(exc)
+
+        return MultiPairComparisonResult(series_list=tuple(collected), errors=errors)
+
+
+@dataclass(frozen=True)
+class CurrencyInsightsSummary:
+    """Data-derived analytical insights distinguishing observations from forecasts."""
+
+    pair_label: str
+    trend_direction: str
+    period_change: float
+    period_pct_change: float
+    daily_volatility_pct: float
+    return_observations_count: int
+    last_observation_date: date
+    last_observed_rate: float
+    active_model_name: str
+    model_status: str
+    forecast_next_rate: float | None = None
+    forecast_mae: float | None = None
+    forecast_rmse: float | None = None
+
+
+@dataclass(frozen=True)
+class WatchlistItem:
+    """Single row in the multi-pair ECB watchlist table."""
+
+    pair: str
+    source_currency: str
+    target_currency: str
+    latest_rate: float | None
+    previous_rate: float | None
+    absolute_change: float | None
+    pct_change: float | None
+    observation_date: date | None
+    error_message: str | None = None
+
+
+@dataclass(frozen=True)
+class MultiPairComparisonResult:
+    """Bundle of retrieved historical series across multiple currency pairs."""
+
+    series_list: tuple[HistoricalRateSeries, ...]
+    errors: dict[str, str]
+
+
+def _compute_daily_log_return_volatility_pct(series: HistoricalRateSeries) -> tuple[float, int]:
+    """Compute sample standard deviation (ddof=1) of daily log returns in percentage points."""
+    rates = series.rates
+    if len(rates) < 3:
+        return 0.0, max(0, len(rates) - 1)
+
+    log_returns = [math.log(rates[idx] / rates[idx - 1]) for idx in range(1, len(rates))]
+    n = len(log_returns)
+    mean_ret = sum(log_returns) / n
+    variance = sum((r - mean_ret) ** 2 for r in log_returns) / (n - 1)
+    return float(math.sqrt(max(0.0, variance)) * 100.0), n
+
+
+def build_currency_insights(
+    analysis: HistoricalAnalysisResult,
+    forecast_bundle: ForecastDashboardBundle | None = None,
+) -> CurrencyInsightsSummary:
+    """Build factual analytical insights directly from observed history and optional forecast."""
+    stats = analysis.stats
+    pair_label = f"{analysis.series.source_currency}/{analysis.series.target_currency}"
+
+    if stats.period_pct_change > 0.05:
+        trend_direction = "Upward"
+    elif stats.period_pct_change < -0.05:
+        trend_direction = "Downward"
+    else:
+        trend_direction = "Range-Bound"
+
+    daily_vol_pct, return_count = _compute_daily_log_return_volatility_pct(analysis.series)
+
+    if forecast_bundle is not None:
+        fc = forecast_bundle.forecast_result
+        active_model_name = fc.selected_model_name
+        forecast_next_rate: float | None = fc.forecast_rate
+        forecast_mae: float | None = fc.walk_forward_mae
+        forecast_rmse: float | None = fc.walk_forward_rmse
+        if fc.selected_model_name == forecast_bundle.production_model_name:
+            model_status = (
+                "Production Default Active (PersistenceForecaster retained per Phase 2G-2K evaluation)"
+            )
+        else:
+            model_status = f"Experimental Override Active ({fc.selected_model_name})"
+    else:
+        active_model_name = "PersistenceForecaster"
+        forecast_next_rate = None
+        forecast_mae = None
+        forecast_rmse = None
+        model_status = "Production Default Ready (Forecast run pending or insufficient window)"
+
+    return CurrencyInsightsSummary(
+        pair_label=pair_label,
+        trend_direction=trend_direction,
+        period_change=stats.period_change,
+        period_pct_change=stats.period_pct_change,
+        daily_volatility_pct=daily_vol_pct,
+        return_observations_count=return_count,
+        last_observation_date=stats.end_date,
+        last_observed_rate=stats.latest_rate,
+        active_model_name=active_model_name,
+        model_status=model_status,
+        forecast_next_rate=forecast_next_rate,
+        forecast_mae=forecast_mae,
+        forecast_rmse=forecast_rmse,
+    )

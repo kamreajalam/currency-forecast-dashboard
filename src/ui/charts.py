@@ -1,4 +1,4 @@
-"""Interactive chart and table builders for the Currency Intelligence Dashboard."""
+"""Dark-themed interactive Vega-Lite chart and table builders for Currency Intelligence."""
 
 from __future__ import annotations
 
@@ -6,7 +6,42 @@ from typing import Any
 
 from src.core.history import HistoricalRateSeries
 from src.ml.walk_forward import WalkForwardComparison
-from src.ui.dashboard_service import ForecastStepPoint
+from src.ui.dashboard_service import ForecastStepPoint, WatchlistItem
+
+
+def _dark_terminal_vega_config() -> dict[str, Any]:
+    """Return consistent dark fintech Vega-Lite styling configuration."""
+    return {
+        "background": "transparent",
+        "view": {"stroke": "transparent"},
+        "title": {
+            "color": "#F1F5F9",
+            "fontSize": 14,
+            "fontWeight": 600,
+            "anchor": "start",
+            "offset": 12,
+        },
+        "axis": {
+            "grid": True,
+            "gridColor": "#1E293B",
+            "gridOpacity": 0.85,
+            "domainColor": "#334155",
+            "tickColor": "#334155",
+            "labelColor": "#94A3B8",
+            "titleColor": "#CBD5E1",
+            "labelFontSize": 11,
+            "titleFontSize": 11,
+            "titlePadding": 8,
+        },
+        "legend": {
+            "labelColor": "#CBD5E1",
+            "titleColor": "#94A3B8",
+            "labelFontSize": 11,
+            "titleFontSize": 11,
+            "orient": "top",
+            "direction": "horizontal",
+        },
+    }
 
 
 def build_historical_chart_rows(
@@ -33,7 +68,11 @@ def build_historical_table_rows(series: HistoricalRateSeries) -> list[dict[str, 
         obs = observations[idx]
         prev_rate = observations[idx - 1].rate if idx > 0 else None
         change = (obs.rate - prev_rate) if prev_rate is not None else None
-        pct_change = ((change / prev_rate) * 100.0) if (change is not None and prev_rate is not None) else None
+        pct_change = (
+            ((change / prev_rate) * 100.0)
+            if (change is not None and prev_rate is not None)
+            else None
+        )
         rows.append(
             {
                 "Date": obs.date.isoformat(),
@@ -49,22 +88,24 @@ def build_historical_vega_spec(
     pair_label: str,
     min_rate: float,
     max_rate: float,
+    height: int = 380,
 ) -> dict[str, Any]:
-    """Return a Vega-Lite specification for the historical exchange-rate trend chart."""
+    """Return a dark-terminal Vega-Lite specification for the historical rate trend chart."""
     span = max_rate - min_rate
-    pad = span * 0.12 if span > 0 else max(min_rate * 0.01, 1e-4)
+    pad = span * 0.14 if span > 0 else max(min_rate * 0.01, 1e-4)
     y_min = max(0.0, min_rate - pad)
     y_max = max_rate + pad
 
     return {
-        "title": f"{pair_label} Historical ECB Reference Rates",
+        "title": f"{pair_label} — Observed ECB Reference Rate History",
         "width": "container",
-        "height": 340,
+        "height": height,
+        "config": _dark_terminal_vega_config(),
         "layer": [
             {
                 "mark": {
                     "type": "area",
-                    "line": {"color": "#2563eb", "strokeWidth": 2.2},
+                    "line": {"color": "#38BDF8", "strokeWidth": 2.4},
                     "color": {
                         "x1": 1,
                         "y1": 1,
@@ -72,18 +113,18 @@ def build_historical_vega_spec(
                         "y2": 0,
                         "gradient": "linear",
                         "stops": [
-                            {"offset": 0, "color": "rgba(37, 99, 235, 0.03)"},
-                            {"offset": 1, "color": "rgba(37, 99, 235, 0.20)"},
+                            {"offset": 0, "color": "rgba(56, 189, 248, 0.02)"},
+                            {"offset": 1, "color": "rgba(56, 189, 248, 0.24)"},
                         ],
                     },
-                    "point": {"filled": True, "size": 28, "color": "#2563eb"},
+                    "point": {"filled": True, "size": 30, "color": "#38BDF8"},
                 },
                 "encoding": {
                     "x": {
                         "field": "date",
                         "type": "temporal",
                         "title": "ECB Observation Date",
-                        "axis": {"format": "%b %d", "labelAngle": -25},
+                        "axis": {"format": "%b %d", "labelAngle": -20},
                     },
                     "y": {
                         "field": "rate",
@@ -92,18 +133,19 @@ def build_historical_vega_spec(
                         "scale": {"domain": [y_min, y_max]},
                     },
                     "tooltip": [
-                        {"field": "date", "type": "temporal", "title": "Date", "format": "%Y-%m-%d"},
-                        {"field": "rate", "type": "quantitative", "title": "Rate", "format": ".6f"},
+                        {"field": "date", "type": "temporal", "title": "Observation Date", "format": "%Y-%m-%d"},
+                        {"field": "series", "type": "nominal", "title": "Series"},
+                        {"field": "rate", "type": "quantitative", "title": "Reference Rate", "format": ".6f"},
                         {"field": "average", "type": "quantitative", "title": "Period Avg", "format": ".6f"},
                     ],
                 },
             },
             {
-                "mark": {"type": "rule", "color": "#64748b", "strokeDash": [6, 4], "strokeWidth": 1.5},
+                "mark": {"type": "rule", "color": "#10B981", "strokeDash": [6, 4], "strokeWidth": 1.6},
                 "encoding": {
                     "y": {"field": "average", "type": "quantitative"},
                     "tooltip": [
-                        {"field": "average", "type": "quantitative", "title": "Period Average", "format": ".6f"}
+                        {"field": "average", "type": "quantitative", "title": "Period Mean", "format": ".6f"}
                     ],
                 },
             },
@@ -168,7 +210,7 @@ def build_forecast_vega_spec(
     model_name: str,
     rows: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Return a Vega-Lite specification distinguishing historical rates from forecasts."""
+    """Return a dark Vega-Lite spec distinguishing historical rates from forecasts."""
     rates = [float(r["rate"]) for r in rows]
     min_rate = min(rates)
     max_rate = max(rates)
@@ -176,16 +218,17 @@ def build_forecast_vega_spec(
     pad = span * 0.20 if span > 0 else max(min_rate * 0.005, 1e-4)
 
     return {
-        "title": f"{pair_label} Recent History & {model_name} Forecast",
+        "title": f"{pair_label} — Recent History vs {model_name} Forecast",
         "width": "container",
         "height": 340,
-        "mark": {"type": "line", "point": True, "strokeWidth": 2.4},
+        "config": _dark_terminal_vega_config(),
+        "mark": {"type": "line", "point": {"filled": True, "size": 45}, "strokeWidth": 2.4},
         "encoding": {
             "x": {
                 "field": "label",
                 "type": "ordinal",
                 "sort": {"field": "order"},
-                "title": "Observation Date / Next ECB Step (+k)",
+                "title": "Observation Date / Forecast Step (+k ECB Day)",
                 "axis": {"labelAngle": -35},
             },
             "y": {
@@ -197,10 +240,10 @@ def build_forecast_vega_spec(
             "color": {
                 "field": "series",
                 "type": "nominal",
-                "title": "Series Type",
+                "title": "Series",
                 "scale": {
                     "domain": ["Historical Reference Rate", "Model-Generated Forecast"],
-                    "range": ["#2563eb", "#d97706"],
+                    "range": ["#38BDF8", "#F59E0B"],
                 },
             },
             "strokeDash": {
@@ -213,12 +256,206 @@ def build_forecast_vega_spec(
             },
             "tooltip": [
                 {"field": "label", "type": "nominal", "title": "Observation / Step"},
-                {"field": "series", "type": "nominal", "title": "Type"},
+                {"field": "series", "type": "nominal", "title": "Series Type"},
                 {"field": "model", "type": "nominal", "title": "Source / Model"},
                 {"field": "rate", "type": "quantitative", "title": "Rate", "format": ".6f"},
             ],
         },
     }
+
+
+def build_actual_vs_predicted_rows(
+    comparison: WalkForwardComparison,
+    model_name: str,
+    max_points: int = 90,
+) -> list[dict[str, Any]]:
+    """Build out-of-sample actual vs predicted series from recorded WalkForwardComparison folds."""
+    if max_points < 1:
+        raise ValueError("max_points must be >= 1.")
+
+    model_res = comparison.get_result(model_name)
+    folds = model_res.folds[-max_points:]
+    rows: list[dict[str, Any]] = []
+    for fold in folds:
+        date_str = fold.target_date.isoformat()
+        rows.append(
+            {
+                "date": date_str,
+                "rate": fold.actual_rate,
+                "series": "Actual Observed Rate",
+                "error": fold.absolute_error,
+            }
+        )
+        rows.append(
+            {
+                "date": date_str,
+                "rate": fold.predicted_rate,
+                "series": "Predicted Rate",
+                "error": fold.absolute_error,
+            }
+        )
+    return rows
+
+
+def build_actual_vs_predicted_vega_spec(
+    pair_label: str,
+    model_name: str,
+    rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Return dark Vega-Lite chart spec comparing walk-forward actual vs predicted rates."""
+    rates = [float(r["rate"]) for r in rows] if rows else [0.0, 1.0]
+    min_rate = min(rates)
+    max_rate = max(rates)
+    span = max_rate - min_rate
+    pad = span * 0.14 if span > 0 else max(min_rate * 0.005, 1e-4)
+
+    return {
+        "title": f"{pair_label} — Out-of-Sample Actual vs Predicted ({model_name})",
+        "width": "container",
+        "height": 340,
+        "config": _dark_terminal_vega_config(),
+        "mark": {"type": "line", "point": {"size": 24}, "strokeWidth": 2.2},
+        "encoding": {
+            "x": {
+                "field": "date",
+                "type": "temporal",
+                "title": "Walk-Forward Target Date",
+                "axis": {"format": "%b %d", "labelAngle": -20},
+            },
+            "y": {
+                "field": "rate",
+                "type": "quantitative",
+                "title": f"Rate ({pair_label})",
+                "scale": {"domain": [max(0.0, min_rate - pad), max_rate + pad]},
+            },
+            "color": {
+                "field": "series",
+                "type": "nominal",
+                "title": "Series",
+                "scale": {
+                    "domain": ["Actual Observed Rate", "Predicted Rate"],
+                    "range": ["#38BDF8", "#F59E0B"],
+                },
+            },
+            "strokeDash": {
+                "field": "series",
+                "type": "nominal",
+                "scale": {
+                    "domain": ["Actual Observed Rate", "Predicted Rate"],
+                    "range": [[1, 0], [5, 4]],
+                },
+            },
+            "tooltip": [
+                {"field": "date", "type": "temporal", "title": "Target Date", "format": "%Y-%m-%d"},
+                {"field": "series", "type": "nominal", "title": "Series"},
+                {"field": "rate", "type": "quantitative", "title": "Rate", "format": ".6f"},
+                {"field": "error", "type": "quantitative", "title": "Abs Error", "format": ".6f"},
+            ],
+        },
+    }
+
+
+def build_multi_pair_chart_rows(
+    series_list: tuple[HistoricalRateSeries, ...],
+) -> list[dict[str, Any]]:
+    """Normalize multiple exchange-rate series to Base=100 for side-by-side comparison."""
+    rows: list[dict[str, Any]] = []
+    for series in series_list:
+        if len(series) == 0:
+            continue
+        pair_label = f"{series.source_currency}/{series.target_currency}"
+        base_rate = series.observations[0].rate
+        for obs in series.observations:
+            indexed = (obs.rate / base_rate) * 100.0
+            pct_change = ((obs.rate - base_rate) / base_rate) * 100.0
+            rows.append(
+                {
+                    "date": obs.date.isoformat(),
+                    "pair": pair_label,
+                    "indexed_rate": indexed,
+                    "pct_change": pct_change,
+                    "raw_rate": obs.rate,
+                }
+            )
+    return rows
+
+
+def build_multi_pair_vega_spec(height: int = 340) -> dict[str, Any]:
+    """Return dark Vega-Lite comparison spec normalizing multiple currency pairs (Base=100)."""
+    return {
+        "title": "Cross-Pair Relative Performance (Normalized Index = 100 at Window Start)",
+        "width": "container",
+        "height": height,
+        "config": _dark_terminal_vega_config(),
+        "layer": [
+            {
+                "mark": {"type": "line", "strokeWidth": 2.3, "point": {"size": 20}},
+                "encoding": {
+                    "x": {
+                        "field": "date",
+                        "type": "temporal",
+                        "title": "ECB Observation Date",
+                        "axis": {"format": "%b %d", "labelAngle": -20},
+                    },
+                    "y": {
+                        "field": "indexed_rate",
+                        "type": "quantitative",
+                        "title": "Indexed Level (Start = 100)",
+                        "scale": {"zero": False},
+                    },
+                    "color": {
+                        "field": "pair",
+                        "type": "nominal",
+                        "title": "Currency Pair",
+                        "scale": {
+                            "range": ["#38BDF8", "#10B981", "#F59E0B", "#A78BFA", "#F43F5E"]
+                        },
+                    },
+                    "tooltip": [
+                        {"field": "pair", "type": "nominal", "title": "Pair"},
+                        {"field": "date", "type": "temporal", "title": "Date", "format": "%Y-%m-%d"},
+                        {"field": "raw_rate", "type": "quantitative", "title": "ECB Rate", "format": ".6f"},
+                        {"field": "indexed_rate", "type": "quantitative", "title": "Index (Base 100)", "format": ".2f"},
+                        {"field": "pct_change", "type": "quantitative", "title": "Period Change (%)", "format": "+.2f"},
+                    ],
+                },
+            },
+            {
+                "mark": {"type": "rule", "color": "#475569", "strokeDash": [4, 4], "strokeWidth": 1.2},
+                "encoding": {"y": {"datum": 100}},
+            },
+        ],
+    }
+
+
+def build_watchlist_table_rows(items: tuple[WatchlistItem, ...]) -> list[dict[str, Any]]:
+    """Format multi-pair watchlist entries into a compact financial table."""
+    rows: list[dict[str, Any]] = []
+    for item in items:
+        if item.error_message is not None or item.latest_rate is None:
+            rows.append(
+                {
+                    "Currency Pair": item.pair,
+                    "Latest Rate": None,
+                    "Previous Rate": None,
+                    "Absolute Change": None,
+                    "Percentage Change (%)": None,
+                    "Observation Date": f"Unavailable ({item.error_message})",
+                }
+            )
+            continue
+
+        rows.append(
+            {
+                "Currency Pair": item.pair,
+                "Latest Rate": round(item.latest_rate, 6),
+                "Previous Rate": round(item.previous_rate, 6) if item.previous_rate is not None else None,
+                "Absolute Change": round(item.absolute_change, 6) if item.absolute_change is not None else None,
+                "Percentage Change (%)": round(item.pct_change, 4) if item.pct_change is not None else None,
+                "Observation Date": item.observation_date.isoformat() if item.observation_date else "N/A",
+            }
+        )
+    return rows
 
 
 def build_comparison_table_rows(
@@ -267,11 +504,12 @@ def build_comparison_table_rows(
 
 
 def build_mae_bar_vega_spec(pair_label: str) -> dict[str, Any]:
-    """Return a horizontal bar chart spec comparing candidate model walk-forward MAE."""
+    """Return a dark horizontal bar chart spec comparing candidate model walk-forward MAE."""
     return {
-        "title": f"{pair_label} Walk-Forward MAE Comparison (Lower is Better)",
+        "title": f"{pair_label} — Walk-Forward MAE Benchmark (Lower Is Better)",
         "width": "container",
         "height": 230,
+        "config": _dark_terminal_vega_config(),
         "mark": {"type": "bar", "cornerRadiusEnd": 4},
         "encoding": {
             "y": {
@@ -288,9 +526,9 @@ def build_mae_bar_vega_spec(pair_label: str) -> dict[str, Any]:
             "color": {
                 "condition": {
                     "test": "datum.Model === 'PersistenceForecaster'",
-                    "value": "#2563eb",
+                    "value": "#10B981",
                 },
-                "value": "#94a3b8",
+                "value": "#475569",
             },
             "tooltip": [
                 {"field": "Model", "type": "nominal"},
