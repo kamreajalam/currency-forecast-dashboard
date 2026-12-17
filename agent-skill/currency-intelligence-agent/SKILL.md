@@ -2,7 +2,7 @@
 name: currency-intelligence-agent
 description: "Convert currencies, analyze historical ECB exchange-rate trends and daily volatility, compare multiple pairs, inspect empirical FX benchmarks, and generate walk-forward Persistence forecasts via the headless Currency Intelligence CLI when users ask about exchange rates, forex conversion, or currency forecasts."
 license: MIT
-compatibility: "Requires Python >=3.11, repository backend access (src/core/intelligence.py and experiments/), headless dependencies (requests, numpy, scikit-learn), and outbound HTTPS to api.frankfurter.dev for live rate queries (research works offline). No API key required."
+compatibility: "Requires Python >=3.11, headless dependencies (requests, numpy, scikit-learn), and outbound HTTPS to api.frankfurter.dev for live rate queries (research works offline). Supports both standalone extracted ZIP (scripts/_backend/) and repository execution. No API key required."
 metadata:
   version: "1.0.0"
   author: "Md Kamreaj Alam"
@@ -11,7 +11,7 @@ metadata:
   schema_version: "1.0"
   data_source: "Frankfurter API (ECB daily reference rates)"
   production_default_model: "PersistenceForecaster"
-  integration_mode: "repository-integrated"
+  integration_mode: "standalone-zip-and-repository"
   repository: "https://github.com/kamreajalam/currency-forecast-dashboard"
 ---
 
@@ -25,7 +25,10 @@ Follow these five steps whenever handling a currency request:
 
 1. **Identify the task:** Map the user's request to conversion, historical trend/volatility analysis, multi-pair comparison, next-observation forecasting, or model benchmark research.
 2. **Select the CLI command:** Choose one of `convert`, `history`, `compare`, `forecast`, or `research` using only supported flags listed below.
-3. **Execute from the repository root:** Run `python agent-skill/currency-intelligence-agent/scripts/currency_cli.py <command> ...`. The CLI outputs strict JSON to `stdout` without loading Streamlit or printing tracebacks.
+3. **Execute the headless CLI:**
+   - **Standalone extracted ZIP mode:** Run `python scripts/currency_cli.py <command> ...` from the extracted bundle root.
+   - **Repository mode:** Run `python agent-skill/currency-intelligence-agent/scripts/currency_cli.py <command> ...` from the repository root.
+   - The CLI outputs strict JSON to `stdout` without loading Streamlit or printing tracebacks.
 4. **Parse the JSON envelope (`schema_version: "1.0"`):**
    - Check `"ok"`. If `false`, inspect `"error.code"`, `"error.message"`, and exit code (`1`–`5`) defined in `references/cli_contract.md`.
    - Read factual reference measurements from `"observed"`.
@@ -103,15 +106,23 @@ Inspect saved Phase 2G, 2I, and 2K evaluation tables from `experiments/` offline
 
 ## Installation & Compatibility
 
-This skill uses a **repository-integrated installation model**: `scripts/currency_cli.py` delegates to `src.core.intelligence` and reads frozen benchmark CSVs from `experiments/`. **A standalone archive containing only `agent-skill/currency-intelligence-agent/` is not independently executable** without access to the enclosing repository's `src/` package and `experiments/` directory.
+This skill supports **both standalone release ZIP execution and repository-integrated execution**:
+
+- **Standalone extracted ZIP mode (no Git clone required):**
+  The built distribution archive (`currency-intelligence-agent-<version>.zip`) packages its own `scripts/_backend/src/` backend modules, the three runtime research CSV files under `scripts/_backend/experiments/`, and `LICENSE`. After extracting the ZIP into an environment with headless dependencies installed (`pip install -r requirements.txt`), execute commands directly from the extracted directory:
+  ```bash
+  python scripts/currency_cli.py research --phase all
+  ```
+- **Repository mode:**
+  From a `currency-forecast-dashboard` checkout, `scripts/cli_common.py` locates the enclosing repository root automatically:
+  ```bash
+  pip install -r agent-skill/currency-intelligence-agent/requirements.txt
+  python agent-skill/currency-intelligence-agent/scripts/currency_cli.py research --phase all
+  ```
+  *(Note: Copying the unbundled `agent-skill/currency-intelligence-agent/` folder directly from Git without running `scripts/build_skill_bundle.py` is not independently executable unless `src/` and `experiments/` are present.)*
 
 - **Python:** `>=3.11` (uses `typing.Self` and `datetime.UTC`).
 - **Headless dependencies:** Listed in `requirements.txt` (`requests>=2.31.0,<=2.32.4`, `numpy>=1.26.0,<=2.2.6`, `scikit-learn>=1.4.0,<=1.9.0`). Streamlit, pandas, and matplotlib are unnecessary for CLI execution.
-- **Repository setup:**
-  ```bash
-  pip install -r agent-skill/currency-intelligence-agent/requirements.txt
-  ```
-  Run directly from the repository root (`scripts/currency_cli.py` automatically places the repository root on `sys.path`), or install the full workspace requirements from the root `requirements.txt`.
 - **Network & credentials:** Live data queries (`convert`, `history`, `compare`, `forecast`) connect over HTTPS via `FrankfurterClient` to `api.frankfurter.dev`. **No API keys, tokens, or `.env` configuration are required.** `research` and `--help` work completely offline.
 
 ---
