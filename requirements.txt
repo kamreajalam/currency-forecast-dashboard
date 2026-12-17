@@ -1,0 +1,9 @@
+# Currency Intelligence Agent - Production Runtime Dependencies
+# Pinned to compatible ranges matching the active Python 3.13 environment
+
+streamlit>=1.40.0,<=1.62.0
+requests>=2.31.0,<=2.32.4
+numpy>=1.26.0,<=2.2.6
+pandas>=2.0.0,<=2.3.1
+scikit-learn>=1.4.0,<=1.9.0
+matplotlib>=3.8.0,<=3.10.7

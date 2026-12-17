@@ -1,0 +1,480 @@
+{
+  "experiment": "Phase 2I: Independent Model Evaluation",
+  "execution_timestamp_utc": "2026-11-27T19:17:58.959970+00:00",
+  "execution_timestamp_local": "2026-11-28T00:47:58.959972+05:30",
+  "environment": {
+    "python_version": "3.13.1",
+    "python_full_version": "3.13.1 (tags/v3.13.1:0671451, Dec  3 2024, 19:06:28) [MSC v.1942 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "dependencies": {
+      "requests": "2.32.4",
+      "numpy": "2.2.6",
+      "pandas": "2.3.1",
+      "scikit-learn": "1.9.0",
+      "matplotlib": "3.10.7",
+      "streamlit": "1.62.0",
+      "pytest": "9.1.1",
+      "ruff": "0.16.9"
+    }
+  },
+  "experimental_design": {
+    "evaluation_type": "Rolling one-step-ahead chronological evaluation (expanding window)",
+    "requested_start_date": "2023-01-01",
+    "requested_end_date": "2026-11-27",
+    "target_split_allocation": {
+      "train_fraction": 0.7,
+      "validation_fraction": 0.15,
+      "test_fraction": 0.15
+    },
+    "feature_lookback": 3,
+    "feature_names": [
+      "lag_1",
+      "lag_2",
+      "lag_3",
+      "rolling_mean_3",
+      "rolling_std_3",
+      "rate_change",
+      "rate_pct_change"
+    ],
+    "forecast_horizon": 1,
+    "step_size": 1,
+    "selection_rule": "Validation partition only: primary lowest validation MAE; secondary lowest validation RMSE; tertiary deterministic evaluation order",
+    "models": [
+      "PersistenceForecaster",
+      "MeanForecaster",
+      "LinearRegressionForecaster",
+      "RidgeRegressionForecaster"
+    ],
+    "leakage_controls": [
+      "Final test period (latest 15%) completely excluded during validation evaluation and selection.",
+      "No random shuffling anywhere; chronological partitions enforced via split_time_series().",
+      "Scalers and regression weights fit strictly on training observations strictly preceding forecast origin.",
+      "Next-step feature vectors constructed solely from lookback observations available at origin.",
+      "All four models evaluated against identical target dates and actual rates in both validation and test.",
+      "Selection occurs once on validation results and is never altered after viewing final test metrics."
+    ]
+  },
+  "pairs_results": [
+    {
+      "currency_pair": "EUR/USD",
+      "source_currency": "EUR",
+      "target_currency": "USD",
+      "elapsed_seconds": 2.1324,
+      "data_summary": {
+        "requested_start_date": "2023-01-01",
+        "requested_end_date": "2026-11-27",
+        "actual_first_observation_date": "2023-01-02",
+        "actual_last_observation_date": "2026-11-27",
+        "total_observations_count": 999,
+        "first_observed_rate": 1.0683,
+        "last_observed_rate": 1.0957
+      },
+      "partitions": {
+        "train": {
+          "count": 699,
+          "fraction_pct": 69.97,
+          "start_index": 0,
+          "end_index_inclusive": 698,
+          "start_date": "2023-01-02",
+          "end_date": "2025-09-25"
+        },
+        "validation": {
+          "count": 150,
+          "fraction_pct": 15.02,
+          "start_index": 699,
+          "end_index_inclusive": 848,
+          "start_date": "2025-09-26",
+          "end_date": "2026-04-30"
+        },
+        "final_test": {
+          "count": 150,
+          "fraction_pct": 15.02,
+          "start_index": 849,
+          "end_index_inclusive": 998,
+          "start_date": "2026-05-04",
+          "end_date": "2026-11-27"
+        }
+      },
+      "validation_results": [
+        {
+          "model_name": "PersistenceForecaster",
+          "mae": 0.003263333333333329,
+          "rmse": 0.004304486032036819,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.0,
+          "rmse_improvement_vs_persistence_pct": 0.0,
+          "is_validation_selected": true,
+          "is_lowest_error_in_partition": true
+        },
+        {
+          "model_name": "MeanForecaster",
+          "mae": 0.06890355492706843,
+          "rmse": 0.06977213572591572,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -2011.44703555879,
+          "rmse_improvement_vs_persistence_pct": -1520.916764664249,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "LinearRegressionForecaster",
+          "mae": 0.0032955470349569065,
+          "rmse": 0.004332573792768633,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -0.9871410099155529,
+          "rmse_improvement_vs_persistence_pct": -0.6525229846900721,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "RidgeRegressionForecaster",
+          "mae": 0.0032974858647361197,
+          "rmse": 0.004338798408104261,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -1.0465535669905222,
+          "rmse_improvement_vs_persistence_pct": -0.7971306170368897,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        }
+      ],
+      "validation_selected_model": {
+        "model_name": "PersistenceForecaster",
+        "validation_mae": 0.003263333333333329,
+        "validation_rmse": 0.004304486032036819,
+        "validation_folds": 150
+      },
+      "final_test_results": [
+        {
+          "model_name": "PersistenceForecaster",
+          "mae": 0.00269000000000001,
+          "rmse": 0.0035592040308660778,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.0,
+          "rmse_improvement_vs_persistence_pct": 0.0,
+          "is_validation_selected": true,
+          "is_lowest_error_in_partition": true
+        },
+        {
+          "model_name": "MeanForecaster",
+          "mae": 0.03593864682721978,
+          "rmse": 0.040725826940399085,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -1236.0091757330724,
+          "rmse_improvement_vs_persistence_pct": -1044.2397397625189,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "LinearRegressionForecaster",
+          "mae": 0.0026918148795425415,
+          "rmse": 0.0035648510664215136,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -0.06746764098629754,
+          "rmse_improvement_vs_persistence_pct": -0.1586600685564453,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "RidgeRegressionForecaster",
+          "mae": 0.002704590865625935,
+          "rmse": 0.0035745561710681974,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -0.5424113615585393,
+          "rmse_improvement_vs_persistence_pct": -0.4313363344439655,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        }
+      ],
+      "selected_model_final_test_performance": {
+        "selected_model_name": "PersistenceForecaster",
+        "test_mae": 0.00269000000000001,
+        "test_rmse": 0.0035592040308660778,
+        "test_folds": 150,
+        "test_mae_improvement_vs_persistence_pct": 0.0,
+        "test_rmse_improvement_vs_persistence_pct": 0.0,
+        "was_also_best_in_test": true
+      }
+    },
+    {
+      "currency_pair": "USD/INR",
+      "source_currency": "USD",
+      "target_currency": "INR",
+      "elapsed_seconds": 2.075,
+      "data_summary": {
+        "requested_start_date": "2023-01-01",
+        "requested_end_date": "2026-11-27",
+        "actual_first_observation_date": "2023-01-02",
+        "actual_last_observation_date": "2026-11-27",
+        "total_observations_count": 999,
+        "first_observed_rate": 82.78,
+        "last_observed_rate": 93.0
+      },
+      "partitions": {
+        "train": {
+          "count": 699,
+          "fraction_pct": 69.97,
+          "start_index": 0,
+          "end_index_inclusive": 698,
+          "start_date": "2023-01-02",
+          "end_date": "2025-09-25"
+        },
+        "validation": {
+          "count": 150,
+          "fraction_pct": 15.02,
+          "start_index": 699,
+          "end_index_inclusive": 848,
+          "start_date": "2025-09-26",
+          "end_date": "2026-04-30"
+        },
+        "final_test": {
+          "count": 150,
+          "fraction_pct": 15.02,
+          "start_index": 849,
+          "end_index_inclusive": 998,
+          "start_date": "2026-05-04",
+          "end_date": "2026-11-27"
+        }
+      },
+      "validation_results": [
+        {
+          "model_name": "PersistenceForecaster",
+          "mae": 0.21673333333333336,
+          "rmse": 0.30980101140355676,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.0,
+          "rmse_improvement_vs_persistence_pct": 0.0,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "MeanForecaster",
+          "mae": 6.140897624428527,
+          "rmse": 6.336049084350951,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -2733.388630157733,
+          "rmse_improvement_vs_persistence_pct": -1945.1996123722818,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "LinearRegressionForecaster",
+          "mae": 0.21648330431091192,
+          "rmse": 0.3110063669741567,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.11536251419014389,
+          "rmse_improvement_vs_persistence_pct": -0.3890741237864407,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "RidgeRegressionForecaster",
+          "mae": 0.21606421612764923,
+          "rmse": 0.31029213405644507,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.30872833236733305,
+          "rmse_improvement_vs_persistence_pct": -0.15852842140936632,
+          "is_validation_selected": true,
+          "is_lowest_error_in_partition": true
+        }
+      ],
+      "validation_selected_model": {
+        "model_name": "RidgeRegressionForecaster",
+        "validation_mae": 0.21606421612764923,
+        "validation_rmse": 0.31029213405644507,
+        "validation_folds": 150
+      },
+      "final_test_results": [
+        {
+          "model_name": "PersistenceForecaster",
+          "mae": 0.22106666666666674,
+          "rmse": 0.3044820739113116,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.0,
+          "rmse_improvement_vs_persistence_pct": 0.0,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": true
+        },
+        {
+          "model_name": "MeanForecaster",
+          "mae": 9.205941070859549,
+          "rmse": 9.272894473328535,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -4064.3279874213868,
+          "rmse_improvement_vs_persistence_pct": -2945.464829574666,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "LinearRegressionForecaster",
+          "mae": 0.22253693528746965,
+          "rmse": 0.31079634289619623,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -0.6650792916780333,
+          "rmse_improvement_vs_persistence_pct": -2.0737736392073534,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "RidgeRegressionForecaster",
+          "mae": 0.22796028685000663,
+          "rmse": 0.31114798224212414,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -3.1183444737665345,
+          "rmse_improvement_vs_persistence_pct": -2.1892613398167287,
+          "is_validation_selected": true,
+          "is_lowest_error_in_partition": false
+        }
+      ],
+      "selected_model_final_test_performance": {
+        "selected_model_name": "RidgeRegressionForecaster",
+        "test_mae": 0.22796028685000663,
+        "test_rmse": 0.31114798224212414,
+        "test_folds": 150,
+        "test_mae_improvement_vs_persistence_pct": -3.1183444737665345,
+        "test_rmse_improvement_vs_persistence_pct": -2.1892613398167287,
+        "was_also_best_in_test": false
+      }
+    },
+    {
+      "currency_pair": "GBP/USD",
+      "source_currency": "GBP",
+      "target_currency": "USD",
+      "elapsed_seconds": 2.0746,
+      "data_summary": {
+        "requested_start_date": "2023-01-01",
+        "requested_end_date": "2026-11-27",
+        "actual_first_observation_date": "2023-01-02",
+        "actual_last_observation_date": "2026-11-27",
+        "total_observations_count": 999,
+        "first_observed_rate": 1.2053,
+        "last_observed_rate": 1.3122
+      },
+      "partitions": {
+        "train": {
+          "count": 699,
+          "fraction_pct": 69.97,
+          "start_index": 0,
+          "end_index_inclusive": 698,
+          "start_date": "2023-01-02",
+          "end_date": "2025-09-25"
+        },
+        "validation": {
+          "count": 150,
+          "fraction_pct": 15.02,
+          "start_index": 699,
+          "end_index_inclusive": 848,
+          "start_date": "2025-09-26",
+          "end_date": "2026-04-30"
+        },
+        "final_test": {
+          "count": 150,
+          "fraction_pct": 15.02,
+          "start_index": 849,
+          "end_index_inclusive": 998,
+          "start_date": "2026-05-04",
+          "end_date": "2026-11-27"
+        }
+      },
+      "validation_results": [
+        {
+          "model_name": "PersistenceForecaster",
+          "mae": 0.004312000000000005,
+          "rmse": 0.005581827657676293,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.0,
+          "rmse_improvement_vs_persistence_pct": 0.0,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "MeanForecaster",
+          "mae": 0.05858068700156543,
+          "rmse": 0.0604445385251782,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -1258.5502551383433,
+          "rmse_improvement_vs_persistence_pct": -982.8807736844598,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "LinearRegressionForecaster",
+          "mae": 0.00431374154311558,
+          "rmse": 0.0055981458462207,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -0.040388291177519235,
+          "rmse_improvement_vs_persistence_pct": -0.29234490108210004,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "RidgeRegressionForecaster",
+          "mae": 0.004308648440671826,
+          "rmse": 0.005602739936221911,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.07772632950321852,
+          "rmse_improvement_vs_persistence_pct": -0.37464930535536123,
+          "is_validation_selected": true,
+          "is_lowest_error_in_partition": true
+        }
+      ],
+      "validation_selected_model": {
+        "model_name": "RidgeRegressionForecaster",
+        "validation_mae": 0.004308648440671826,
+        "validation_rmse": 0.005602739936221911,
+        "validation_folds": 150
+      },
+      "final_test_results": [
+        {
+          "model_name": "PersistenceForecaster",
+          "mae": 0.0033233333333333387,
+          "rmse": 0.0044075011816977075,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.0,
+          "rmse_improvement_vs_persistence_pct": 0.0,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "MeanForecaster",
+          "mae": 0.047402418640584996,
+          "rmse": 0.049545266298731,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": -1326.351614059727,
+          "rmse_improvement_vs_persistence_pct": -1024.112376973813,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": false
+        },
+        {
+          "model_name": "LinearRegressionForecaster",
+          "mae": 0.00328926067899009,
+          "rmse": 0.004401473791538987,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 1.0252553964869249,
+          "rmse_improvement_vs_persistence_pct": 0.13675300153633158,
+          "is_validation_selected": false,
+          "is_lowest_error_in_partition": true
+        },
+        {
+          "model_name": "RidgeRegressionForecaster",
+          "mae": 0.0032914870098134912,
+          "rmse": 0.004407479476496771,
+          "folds_count": 150,
+          "mae_improvement_vs_persistence_pct": 0.9582644990927015,
+          "rmse_improvement_vs_persistence_pct": 0.000492460467783019,
+          "is_validation_selected": true,
+          "is_lowest_error_in_partition": false
+        }
+      ],
+      "selected_model_final_test_performance": {
+        "selected_model_name": "RidgeRegressionForecaster",
+        "test_mae": 0.0032914870098134912,
+        "test_rmse": 0.004407479476496771,
+        "test_folds": 150,
+        "test_mae_improvement_vs_persistence_pct": 0.9582644990927015,
+        "test_rmse_improvement_vs_persistence_pct": 0.000492460467783019,
+        "was_also_best_in_test": false
+      }
+    }
+  ],
+  "failures": []
+}

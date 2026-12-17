@@ -1,0 +1,11 @@
+# Currency Intelligence Agent Skill - Headless CLI Dependencies
+# Requires Python >=3.11. Streamlit, pandas, and matplotlib are omitted.
+#
+# Standalone ZIP setup: extract the release archive, run
+# `pip install -r requirements.txt`, and invoke `python scripts/currency_cli.py`
+# (the backend and benchmark CSVs are bundled under `scripts/_backend/`).
+# Repository execution from checkout root uses the same dependency set.
+
+requests>=2.31.0,<=2.32.4
+numpy>=1.26.0,<=2.2.6
+scikit-learn>=1.4.0,<=1.9.0
