@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -610,7 +610,7 @@ def test_invalid_date_format(client: FrankfurterClient) -> None:
 
 def test_future_dates(client: FrankfurterClient) -> None:
     """Verify that requesting future dates raises InvalidDateRangeError."""
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     future_start = (today + timedelta(days=2)).isoformat()
     future_end = (today + timedelta(days=5)).isoformat()
     with pytest.raises(InvalidDateRangeError, match="cannot be in the future"):

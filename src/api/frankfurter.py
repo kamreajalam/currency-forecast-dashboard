@@ -7,7 +7,7 @@ Bank (ECB) daily reference rates published via the Frankfurter API.
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any
 
 import requests
@@ -416,7 +416,7 @@ class FrankfurterClient:
         if parsed_start > parsed_end:
             raise InvalidDateRangeError(f"Start date ({parsed_start}) cannot be after end date ({parsed_end}).")
 
-        today = datetime.now(timezone.utc).date()
+        today = datetime.now(UTC).date()
         if parsed_start > today or parsed_end > today:
             raise InvalidDateRangeError("Date range cannot be in the future.")
 
@@ -432,7 +432,7 @@ class FrankfurterClient:
             raise InvalidDateRangeError(f"{field_name} must be a YYYY-MM-DD string or datetime.date instance.")
 
         try:
-            return datetime.strptime(date_val.strip(), "%Y-%m-%d").replace(tzinfo=timezone.utc).date()
+            return datetime.strptime(date_val.strip(), "%Y-%m-%d").replace(tzinfo=UTC).date()
         except ValueError as exc:
             raise InvalidDateRangeError(
                 f"Invalid {field_name} format '{date_val}'. Expected format is 'YYYY-MM-DD'."
