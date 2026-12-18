@@ -116,7 +116,9 @@ currency-forecast-dashboard/
 │   ├── ml/                                  # dataset, features, models, regression, evaluation, walk_forward
 │   └── ui/                                  # charts, views, theme, and backward-compatible shim
 ├── tests/                                   # 16 offline test suites (397 tests total)
+├── .dockerignore                            # Docker build-context exclusions
 ├── app.py                                   # Streamlit dashboard entrypoint
+├── Dockerfile                               # Production-hardened Python 3.11 container image
 ├── LICENSE                                  # MIT License
 ├── pyproject.toml                           # Package metadata & pytest options
 ├── requirements.txt                         # Full dashboard + backend dependencies
@@ -163,6 +165,68 @@ streamlit run app.py
 ```
 
 The application loads the active ECB currency catalog cleanly on startup, caches historical/forecast calls (`@st.cache_data`), and surfaces contextual error banners rather than raw stack traces if upstream API requests time out or fail.
+
+---
+
+## Live Deployment
+
+| Component | Details |
+|---|---|
+| **Live Dashboard URL** | https://currency-intelligence.onrender.com |
+| **Deployment Platform** | Render |
+| **Container Registry (Docker Hub)** | https://hub.docker.com/r/kamreajalam/currency-intelligence |
+| **Containerization Platform** | Docker |
+| **Docker Image & Tag** | `kamreajalam/currency-intelligence:1.0.0` (Tag: `1.0.0`) |
+
+- **Key-Less Data Feed:** Both the live deployment and container image retrieve European Central Bank (ECB) daily reference rates via the [Frankfurter API](https://api.frankfurter.dev/v1) and do **not** require an API key, `.env` file, or private credentials.
+- **Render Free-Tier Sleep Behavior:** The hosted application runs on Render's free web-service tier, which may sleep after periods of inactivity; if asleep, the initial request may pause briefly while the instance wakes cleanly.
+
+---
+
+## Run with Docker
+
+Pull and run the pre-built image directly from Docker Hub without cloning the repository, binding host access strictly to localhost (`127.0.0.1`):
+
+```bash
+# Pull the published release image
+docker pull kamreajalam/currency-intelligence:1.0.0
+
+# Start the container bound to localhost only (container port remains 8501)
+docker run -d --name currency-intelligence -p 127.0.0.1:8501:8501 kamreajalam/currency-intelligence:1.0.0
+```
+
+- **Browser URL:** `http://localhost:8501`
+- **Health endpoint:** `http://localhost:8501/_stcore/health`
+- **Stop / recreate container:**
+  ```bash
+  docker stop currency-intelligence
+  docker rm currency-intelligence
+  ```
+
+> **Networking & Container Notes:**
+> - Binding `-p 127.0.0.1:8501:8501` restricts host access to the local machine, while port `8501` (and internal `0.0.0.0` Streamlit binding) inside the container remains unchanged.
+> - If a container named `currency-intelligence` already exists, stop and remove it (`docker stop currency-intelligence` then `docker rm currency-intelligence`) before creating a new one with the same name.
+> - These local `-p 127.0.0.1:...` flags apply only to local Docker runs; the published Render service continues to use its existing public networking configuration.
+> - Uses official ECB daily reference rates from the Frankfurter API with **no API key required**.
+
+---
+
+## Build Docker Image Locally
+
+Build and run the container directly from the repository [`Dockerfile`](Dockerfile) and [`.dockerignore`](.dockerignore) (`python:3.11-slim`, unprivileged non-root `appuser`, internal `0.0.0.0` binding, dynamic `$PORT` defaulting to `8501`):
+
+```bash
+# Build the local image
+docker build -t currency-intelligence:1.0.0 .
+
+# Start the container bound to localhost only
+docker run -d --name currency-intelligence -p 127.0.0.1:8501:8501 currency-intelligence:1.0.0
+```
+
+- **Browser URL:** `http://localhost:8501`
+- **Health endpoint:** `http://localhost:8501/_stcore/health`
+- **Stop / remove container:** Run `docker stop currency-intelligence` (and `docker rm currency-intelligence` before reusing the `--name currency-intelligence` container name).
+- Preserves [`.streamlit/config.toml`](.streamlit/config.toml) dark terminal styling, bundles only runtime assets (`app.py`, `src/`, `.streamlit/`, and the three `experiments/*.csv` benchmark files), keeps container port `8501` / Render public networking unchanged, and queries ECB daily reference rates through the Frankfurter API with no API key required.
 
 ---
 
