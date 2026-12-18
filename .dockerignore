@@ -1,0 +1,29 @@
+# Version control, CI, and local agent environments
+.git/
+.github/
+.agents/
+.claude/
+.venv/
+venv/
+
+# Python bytecode and static-analysis caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local secrets and environment overrides
+.streamlit/secrets.toml
+.env
+.env.*
+
+# Non-runtime packaging, tests, documentation, and research markdown/JSON reports
+dist/
+tests/
+docs/
+agent-skill/
+experiments/*.md
+experiments/*.json
+requirements-dev.txt
+*.log
